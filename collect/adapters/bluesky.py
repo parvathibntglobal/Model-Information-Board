@@ -286,7 +286,15 @@ class BlueskyHarvester:
             run.http_errors += 1
             return None
         run.discovery_ref = self._store.put(response.content, namespace=RAW).ref
-        feed = payload.get("feed") or []
+        feed = payload.get("feed") if isinstance(payload, dict) else None
+        if not isinstance(feed, list):
+            # A 200 WITH NO FEED LIST IS NOT AN ACCOUNT WITH NO POSTS (#854 review, 18;
+            # rule 6): it is a failed read, never zero posts.
+            run.http_errors += 1
+            run.failures.append("HTTP 200 with no feed list")
+            log.error("bluesky: the feed of %r answered 200 with no feed list - NOT an "
+                      "empty result set", actor)
+            return None
         return {"posts": [f["post"] for f in feed
                           if isinstance(f, dict) and isinstance(f.get("post"), dict)
                           and not f.get("reason")],

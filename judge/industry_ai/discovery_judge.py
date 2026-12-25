@@ -37,9 +37,14 @@ hand check (scripts/discovery_handcheck.py) judge that.
 
 It PROPOSES; code's rating at or over `judge.keep_min_rating` puts the account on "To
 review", where a person verifies or rejects it. Every HTTP 200 is a spend-ledger row
-(stage `iai_discovery`) under `judge.daily_budget_usd`, read across every machine's
-rows; a 200 that reports no cost is written unpriced, and no further call is made
-that day. Never imports collect/: the script passes plain dicts.
+(stage `iai_discovery`) under `judge.daily_budget_usd`; a 200 that reports no cost is
+written unpriced, and no further call is made that day. A run writes to this machine's
+database, so EACH ROW IS ALSO MIRRORED TO THE SHARED TABLE when it is written, and the
+day's budget reads the shared table with this machine's ledger file, so it counts every
+machine (#854 review, 3). The shared address is `SHARED_SPEND_DSN_ENV`; where it is not
+set, or the shared table refuses the row (before migration 20261216T1100 allows the
+stage there), the row waits in the file for `scripts/backfill_telemetry.py --apply`.
+Never imports collect/: the script passes plain dicts.
 """
 
 from __future__ import annotations
@@ -59,6 +64,24 @@ _DETAIL = 300
 #: The model's answer for "AI in no listed industry" (collect's GENERAL_AI; not
 #: imported, by the lane boundary).
 GENERAL_AI = "general_ai"
+
+#: THE SHARED BOARD DATABASE'S ADDRESS (the same one account discovery reads the kept
+#: posts from, read-only). Never printed.
+SHARED_SPEND_DSN_ENV = "RAILWAY_DATABASE_URL"
+
+
+def shared_dsn() -> str | None:
+    return os.getenv(SHARED_SPEND_DSN_ENV, "").strip() or None
+
+
+def _record(spend_ledger, **kw) -> None:
+    """One spend row: the local ledger and this machine's database (`record`), then
+    the shared table (#854 review, 3). The mirror never raises: a refused row is
+    logged and stays in the file for the backfill."""
+    call = spend_ledger.record(**kw)
+    dsn = shared_dsn()
+    if dsn and call is not None:
+        spend_ledger.append_to_database([call], dsn=dsn)
 
 
 def schema(jd: dict, industries: list[str]) -> dict:
@@ -244,9 +267,10 @@ def check(answer: Any, posts: list[dict], jd: dict, industries: list[str]) -> st
 def rate(answer: dict, facts: dict | None, jd: dict) -> tuple[int, list[str]]:
     """CODE'S RATING from a checked answer (2026-12-17): the highest of
     `judge.standards` its listed posts in the MAIN industry meet (`min_share` of all
-    it lists); none met is 2, or 1 when nothing is listed and the category is
-    `other`. Then the caps, each named in what this returns: `general_ai` (main
-    industry general AI, at `general_max_rating`); `category` (a
+    it lists); none met is `unmet_rating`, or `nothing_listed_rating` when nothing is
+    listed and the category is `other` (both in the contract, no default here). Then
+    the caps, each named in what this returns: `general_ai` (main industry general
+    AI, at `general_max_rating`); `category` (a
     `capped_categories` category), `generated` (its posts read as generated) and
     `own_sites_selling` (J6), each at `capped_max_rating`."""
     listed, main = answer["application_posts"], answer["main_industry"]
@@ -255,7 +279,9 @@ def rate(answer: dict, facts: dict | None, jd: dict) -> tuple[int, list[str]]:
     rating = next((int(r) for r, need in sorted(jd["standards"].items(), reverse=True)
                    if in_main >= int(need["min_posts"])
                    and share >= float(need["min_share"])),
-                  1 if not listed and answer["category"] == "other" else 2)
+                  int(jd["nothing_listed_rating"])
+                  if not listed and answer["category"] == "other"
+                  else int(jd["unmet_rating"]))
     caps, low = [], int(jd["capped_max_rating"])
     if main == GENERAL_AI and rating > int(jd["general_max_rating"]):
         rating = int(jd["general_max_rating"])
@@ -363,7 +389,8 @@ def ask(a: dict, jd: dict, industries: list[str], *, run_id: str,
         # never arrived, so its cost is unknown, never 0. Written unpriced, which stops
         # further calls today, and counted as an attempt so the account is not sent
         # again on every run.
-        spend_ledger.record(
+        _record(
+            spend_ledger,
             stage=spend_ledger.STAGE_IAI_DISCOVERY, model=str(jd["model"]),
             input_tokens=0, output_tokens=0, cached_input_tokens=0,
             reported=True, reported_usd=None, run_id=run_id)
@@ -397,7 +424,8 @@ def ask(a: dict, jd: dict, industries: list[str], *, run_id: str,
         c = u.get("cost")
         cost = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) else None
         served_name = body.get("model") if isinstance(body, dict) else None
-        spend_ledger.record(
+        _record(
+            spend_ledger,
             stage=spend_ledger.STAGE_IAI_DISCOVERY,
             model=str(served_name or jd["model"]),
             input_tokens=int(u.get("prompt_tokens") or 0),
@@ -468,12 +496,13 @@ def _write(conn, a: dict, res: dict, run_id: str) -> None:
 
 def today(now: datetime) -> tuple[float, int, bool]:
     """(dollars recorded today for this stage, calls today OpenRouter did not price,
-    whether the spend table could be read), over every machine's rows
-    (`spend_ledger.read_everywhere`)."""
+    whether the spend table could be read), over every machine's rows: this machine's
+    ledger file merged with the SHARED table where `SHARED_SPEND_DSN_ENV` is set (#854
+    review, 3), else with this machine's database (`spend_ledger.read_everywhere`)."""
     from judge import spend_ledger
 
     start = spend_ledger.day_start(now)
-    rows, readable = spend_ledger.read_everywhere()
+    rows, readable = spend_ledger.read_everywhere(dsn=shared_dsn(), patient=True)
     calls = [c for c in rows if c.stage == spend_ledger.STAGE_IAI_DISCOVERY
              and c.at >= start]
     return sum(c.usd for c in calls), sum(1 for c in calls if c.unpriced), readable

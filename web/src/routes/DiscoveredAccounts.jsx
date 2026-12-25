@@ -19,13 +19,15 @@ import '../styles/industry-ai.css'
  * read, one model lists each account's substantive posts and code rates the account
  * from that list, and A PERSON VERIFIES EACH ONE HERE.
  *
- *   To review   rated at or over the bar (code's rating), waiting for a person
+ *   To review   at or over the bar code rates against, waiting for a person
  *   Verified    a person verified it (and may have filed it under another industry)
  *   Rejected    a person rejected it, with their reason; never looked up again
  *   Audit       a sample of each run's set-asides (rule 8): a person reads them so a
  *               wrong set-aside is seen. Marking one records a reading; it moves nothing.
  *
- * THERE IS NO SCORE. A row shows code's rating, from the posts the model listed, beside
+ * THERE IS NO SCORE ON THE PAGE (#854 review, rule 3). Code's rating orders the list and is
+ * never sent; a row shows the counts it is worked out from (the posts the model listed,
+ * by industry), beside
  * the model's reason and the openings
  * of the posts it listed (taken by code, each linked), its application posts counted
  * by industry, the industries its posts also mention, and counts over its own posts.
@@ -51,6 +53,16 @@ const TABS = [
 ]
 // Where the accounts came from: each source has its own tables, never mixed.
 const SOURCE_WORDS = { search: 'Live keyword searches', kept_posts: 'Kept keyword posts' }
+/** The counts code's unshown rating is worked out from (#854 review, rule 3): the
+ *  substantive posts the model listed in the row's industry, of all it listed. */
+function ListedCount({ a }) {
+  const per = a.application_posts || {}
+  const all = Object.values(per).reduce((t, v) => t + (v || 0), 0)
+  if (!all) return <span className="dim">none listed</span>
+  const main = per[industryOf(a)] || 0
+  return <span className="tnum">{main} of {all} in its industry</span>
+}
+
 // The industry a row is listed under: the one filed, else the model's main industry.
 const industryOf = (a) => a.industry || a.trace?.model_main || null
 const SAID = { verify: 'Verified', reject: 'Rejected', audit_keep: 'Recorded: a genuine account', audit_agree: 'Recorded: the set-aside was right' }
@@ -115,6 +127,7 @@ function Detail({ a, names, industries, onDecide, busy, readOnly, bar }) {
   return (
     <div className="disc-detail">
       {a.profile?.bio && <p className="iai-note">{a.profile.bio}</p>}
+      {a.profile?.bio_cleared && <p className="dim iai-note">Bio cleared after the retention period.</p>}
       {expert ? <ExpertBar a={a} bar={bar} /> : (
       <>
       <div>
@@ -128,7 +141,7 @@ function Detail({ a, names, industries, onDecide, busy, readOnly, bar }) {
           <ul className="disc-evidence">
             {a.evidence.map((e, i) => (
               <li key={i}>
-                “{e.text}” <span className="dim">· {e.industry === 'general_ai' ? 'general AI' : names[e.industry] || words(e.industry)}{e.kind && ` · ${KIND_WORDS[e.kind] || words(e.kind)}`}</span>
+                {e.text_cleared ? <span className="dim">opening cleared after the retention period</span> : <>“{e.text}”</>} <span className="dim">· {e.industry === 'general_ai' ? 'general AI' : names[e.industry] || words(e.industry)}{e.kind && ` · ${KIND_WORDS[e.kind] || words(e.kind)}`}</span>
                 {e.url && <> · <a href={e.url} target="_blank" rel="noreferrer noopener">post ↗</a></>}
               </li>
             ))}
@@ -173,7 +186,7 @@ function Detail({ a, names, industries, onDecide, busy, readOnly, bar }) {
       )}
       {readOnly ? (
         <span className="dim" style={{ fontSize: 'var(--fs-xs)' }}>
-          Not on To review, so there is nothing to decide here.
+          Not rated yet, so there is nothing to decide here.
         </span>
       ) : (
       <div className="row disc-decide">
@@ -260,9 +273,8 @@ export default function DiscoveredAccounts() {
   const source = params.get('source') || 'search'
   const [platform, setPlatform] = useState('all')
   const [category, setCategory] = useState('any')
-  // The Rated list's own filters: the lowest rating shown, and the pipeline version
+  // The Rated list's own filter: the pipeline version
   // whose ratings are shown ('' = the current one, the default).
-  const [minRating, setMinRating] = useState(0)
   const [version, setVersion] = useState('')
   const [open, setOpen] = useState(null)
   const [data, setData] = useState(null)
@@ -322,7 +334,7 @@ export default function DiscoveredAccounts() {
   const shown = useMemo(() => (tab === 'rated' ? ratedHere : inIndustry).filter((a) => (tab === 'rated' || a.status === tab)
     && (platform === 'all' || a.platform === platform)
     && (category === 'any' || a.category === category)
-    && (tab !== 'rated' || a.rating >= minRating)), [inIndustry, ratedHere, tab, platform, category, minRating])
+), [inIndustry, ratedHere, tab, platform, category])
   const tabCount = (t) => (t.key === 'audit' ? (data?.audit || []).length
     : t.key === 'rated' ? ratedHere.length : inIndustry.filter((a) => a.status === t.key).length)
   // The industry chips count the list in front of the reader: on the Rated tab its
@@ -336,7 +348,6 @@ export default function DiscoveredAccounts() {
   // The experts list has no model rating and no audit draw of its own.
   const tabsHere = list === 'ai_experts' ? TABS.filter((t) => !['rated', 'audit'].includes(t.key)) : TABS
   const totals = data?.status_totals || {}
-  const ratings = Array.from({ length: Math.max(0, 6 - (data?.rated_min || 6)) }, (_, i) => (data?.rated_min || 0) + i)
 
   return (
     <div className="shell section-tight stack stack-4">
@@ -360,7 +371,8 @@ export default function DiscoveredAccounts() {
           Accounts that share their own use of AI in an industry. Keyword searches find them, code removes junk and
           counts whether there is enough to read, one model lists each account&apos;s substantive posts and code rates
           it from that list, and a person verifies each one here. No post&apos;s full text is saved: only the openings
-          of up to three posts the model listed, and the account&apos;s profile bio.
+          of up to three posts the model listed, and the account&apos;s profile bio, each cleared after
+          {' '}{data?.text_days != null ? `${data.text_days} days` : 'the retention period'}.
         </p>
       </header>
 
@@ -465,12 +477,6 @@ export default function DiscoveredAccounts() {
                     </label>
                     {tab === 'rated' && (
                       <>
-                        <label className="disc-filter">Rating
-                          <select className="input" value={minRating} onChange={(e) => setMinRating(Number(e.target.value))}>
-                            <option value={0}>Any ({ratings.join(', ')})</option>
-                            {ratings.map((r) => <option key={r} value={r}>{r} or more</option>)}
-                          </select>
-                        </label>
                         <label className="disc-filter">Pipeline
                           <select className="input" value={ver} onChange={(e) => setVersion(e.target.value)}>
                             {versions.map((v) => <option key={v} value={v}>{v}{v === data.pipeline_version ? ' (current)' : ''}</option>)}
@@ -486,25 +492,26 @@ export default function DiscoveredAccounts() {
                   </div>
                   {tab === 'rated' ? (
                     <p className="dim iai-note">
-                      Accounts rated {n(data.rated_min)} or more that are not on To review: most were rated
-                      under the bar of {n(data.keep_min_rating)}; a higher rating here was set aside later by a newer
-                      check, or is waiting to be read again. Shown so you can see what the bar leaves out. Each is listed
-                      under the model&apos;s main industry. A rating made under an older pipeline used older rules, so the
-                      list opens on the current one.
+                      Accounts the model read that are not on To review: under the bar, or set aside later by a newer
+                      check, or waiting to be read again. Left out are only those it listed nothing for and filed as
+                      other. Shown so you can see what the bar leaves out, and an account set aside here, even for good after a second read, can still be verified or rejected. Each is listed under the model&apos;s main industry. An account read under an older pipeline was
+                      read under older rules, so the list opens on the current one.
                     </p>
                   ) : (
                     <p className="dim iai-note">
-                      Listed by rating, highest first; {n(data.keep_min_rating)} or more of 5 reaches this page. The rating
-                      is code&apos;s, worked out from the posts the model listed, so read the model&apos;s reason and the
-                      posts beside it.
+                      Ordered by what the model listed: more substantive AI posts in the account&apos;s main industry,
+                      and a larger share of all it listed, come first; an account mostly about general AI, selling its
+                      own sites, news curation, its own product or posts that read as generated comes lower. The count
+                      beside each row is what that order is worked out from; read the model&apos;s reason and the posts
+                      too.
                       {' '}AI experts are the exception: accounts with too few posts in one industry that code put here from
-                      their reach and AI posts, with no model call and no rating.
+                      their reach and AI posts, with no model call.
                     </p>
                   )}
 
                   {shown.length === 0 ? <p className="dim">None here.</p> : (
                     <div className="tablewrap"><table className="disc-table">
-                      <thead><tr><th>Account</th><th>Industry</th><th>Rating</th><th>Category</th><th>Labels</th><th aria-label="Open" /></tr></thead>
+                      <thead><tr><th>Account</th><th>Industry</th><th>Posts the model listed</th><th>Category</th><th>Labels</th><th aria-label="Open" /></tr></thead>
                       <tbody>
                         {shown.map((a) => {
                           const k = `${a.platform}:${a.account_id}`
@@ -524,16 +531,16 @@ export default function DiscoveredAccounts() {
                                   {a.industry_from === 'person' && <div className="dim" style={{ fontSize: 11 }}>filed by a person</div>}
                                   {!a.industry && industryOf(a) && <div className="dim" style={{ fontSize: 11 }}>the model&apos;s main industry</div>}
                                 </td>
-                                <td>{a.rating == null
-                                  ? <span className="dim">{a.on_list === 'ai_experts' ? 'not rated (no model call)' : 'unknown'}</span>
-                                  : <span className="tnum">{a.rating} of 5</span>}</td>
+                                <td>{a.on_list === 'ai_experts'
+                                  ? <span className="dim">not read by the model</span>
+                                  : <ListedCount a={a} />}</td>
                                 <td>{CATEGORY_WORDS[a.category] || words(a.category) || <span className="dim">unknown</span>}</td>
                                 <td>{a.labels.map((l) => <Badge key={l}>{LABEL_WORDS[l] || words(l)}</Badge>)}</td>
                                 <td className="disc-open dim">{isOpen ? 'Close' : 'Open'}</td>
                               </tr>
                               {isOpen && (
                                 <tr className="disc-row-detail"><td colSpan={6}>
-                                  <Detail a={a} names={names} industries={data.industries} onDecide={onDecide} busy={busy} readOnly={tab === 'rated'}
+                                  <Detail a={a} names={names} industries={data.industries} onDecide={onDecide} busy={busy} readOnly={tab === 'rated' && a.status !== 'set_aside'}
                                           bar={data.ai_experts_bar?.[a.platform]} />
                                 </td></tr>
                               )}

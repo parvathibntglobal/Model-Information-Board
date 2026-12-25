@@ -187,6 +187,7 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
             (
                 "set_aside" if why else "candidate",
                 why,
+                json.dumps(new_found),
                 json.dumps(
                     audit_kept({**counts, "step": step}, "set_aside" if why else "candidate")
                 ),

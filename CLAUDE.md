@@ -64,6 +64,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
      of skips read by a person.
    - **The browser feeds' selection** (the fifth exception's entry): a post's
      status, which removes nothing and reaches no reader.
+   - **Account discovery's account model** (its entry below, PROPOSED with
+     #854): which accounts a person is shown first, from code's rating of the
+     posts the model listed; a set-aside one stays where a person can verify it.
    A new caller is not covered by this paragraph: it needs its own entry, its own
    conditions and a review, as before. Everything above that bears on a reader's
    page (the blog, the evidence feed, the news editor, Our reports) still PROPOSES
@@ -947,6 +950,49 @@ These are the rules a helpful refactor will otherwise quietly violate.
    an answer is right, and what it misses; the hand check and the Admin list measure
    the first, and nothing yet the second.
 
+   **Account discovery's account model, PROPOSED 2026-12-25 (Parvathi; for
+   Anooj's review with #854, asked for in his second review; not in force until
+   it merges).** DeepSeek V4 Flash on OpenRouter
+   (`judge/industry_ai/discovery_judge.py`, `contract/account_discovery.yaml`
+   `judge`) reads one account's posts, which code chose and numbered, and
+   PROPOSES a list: the numbers of its substantive AI posts, each with a kind and
+   an industry, plus a main industry, a category, whether the posts read as
+   generated, and a reason. It gives no rating and copies no text.
+   - **What code checks** (`check`), storing a failing answer as `invalid`,
+     never corrected: a forced tool call; the model that answered is the one
+     asked for; every listed number is one of the AI posts sent, none twice;
+     each industry is on the board's list or `general_ai`; a kind is one of the
+     contract's; a category is one of the contract's; a reason is given. A
+     failed call is `failed`, never read as a low rating (rule 6).
+   - **What code then decides from it** (`rate`): the rating is the highest of
+     `judge.standards` the listed posts in the main industry meet, then capped,
+     each cap named (`general_max_rating`, `capped_max_rating`); nothing listed
+     is `nothing_listed_rating`, standards unmet is `unmet_rating`. Every value
+     is in the contract, with no default in code.
+   - **What the model's list therefore decides:** at `keep_min_rating` or more
+     an account goes on To review, where a person verifies or rejects every one;
+     under it, the account is set aside at step `model`, looked at again once
+     after `lookup.low_rating_recheck_days`, and a second low rating is final.
+     **A set-aside account is not hidden from the person:** every rated account
+     at `rated_list_min` or more stays on the Rated list, the final ones
+     included, and a person may verify or reject it there as on To review. An
+     account at `nothing_listed_rating` filed as other is counted under Set
+     aside, by step and reason, and drawn for the audit list like any other.
+   - **No rating reaches a page or a payload** (rule 3's first exception): code's
+     rating orders the To review and Rated lists within an industry and is
+     discarded there; the page says in words what the order rewards and shows
+     the counts it is worked out from.
+   - **Spend:** every call is a `spend_ledger` row, stage `iai_discovery`, at
+     OpenRouter's reported cost, outside the extraction budget, under
+     `judge.daily_budget_usd`. Each row is written to the machine's file and,
+     when it is made, to the shared table (`RAILWAY_DATABASE_URL`), so the cap
+     reads every machine's rows; a call with no answer (a timeout) is written
+     unpriced. No call is made once a call that day went unpriced or the shared
+     table cannot be read.
+   - **Not checked:** whether a listed post really is first-hand, and whether
+     the rating is right. The person, the audit list and the hand check measure
+     that. Its rule-8 departure (what it sets aside) is under rule 8.
+
    The governing rule for anything added later:
    **an LLM may propose, it may never decide - except in the places this rule lists as
    deciding by design (the scope paragraph above), each under its own conditions.**
@@ -1295,9 +1341,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
      outside the repository.
 
    **No error rate is measured yet.** There is no score, shown or unshown: the
-   trust score proposed on 2026-12-11 is withdrawn, and the page shows only
-   counts and code's rating, from the posts the model listed, beside the model's
-   reason and evidence.
+   trust score proposed on 2026-12-11 is withdrawn. Code's rating orders the lists
+   and is never sent (#854 review): the page shows only counts, from the posts the
+   model listed, beside the model's reason and evidence.
 
    **Account discovery's account model, PROPOSED 2026-12-11, rewritten
    2026-12-16 (Parvathi; for Anooj's review with the account discovery PR): a
@@ -1337,17 +1383,21 @@ These are the rules a helpful refactor will otherwise quietly violate.
      obey, and the account's facts are counted by code.
    - **What it decides, and what it does not.** At `judge.keep_min_rating` or
      more the account goes on "To review"; under it, the account is set aside
-     (the departure above, with its audit list). **A person verifies or rejects
-     every account on To review**, and may file it under another industry.
+     (the departure above, with its audit list), and stays on the Rated list
+     where a person may still verify it (rule 2's entry). **A person verifies or
+     rejects every account on To review**, and may file it under another industry.
      Nothing is connected to AI Watch: a verified account is a list entry.
    - **What is stored:** the rating, category, main industry, the generated
      flag, reason, the listed numbers with their kinds, and
      the openings (`judge.evidence_chars`) and links of at most
-     `judge.evidence_posts` listed posts, cut by code. No other post text.
+     `judge.evidence_posts` listed posts, cut by code. No other post text. The
+     openings and the stored profile bio are cleared after the Industry AI lane's
+     `retention.clear_text_after_days`, and the page says so.
    - **Spend.** Every HTTP 200, and every failed call that reports usage, is a
      `spend_ledger` row, stage `iai_discovery`, at OpenRouter's reported cost,
      outside the daily cap, under `judge.daily_budget_usd` read from every
-     machine's rows. A call that reports no cost is written unpriced, and no
+     machine's rows, each row mirrored to the shared table when it is made
+     (rule 2's entry). A call that reports no cost is written unpriced, and no
      further call is made that day, nor when the spend table cannot be read.
    - **Not checked:** whether a listed post really is first-hand, and whether
      the rating is right. The person, the audit list and the hand check

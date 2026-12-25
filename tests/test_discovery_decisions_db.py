@@ -41,11 +41,11 @@ def _account(conn, account_id, status, industry="legal"):
     )
 
 
-def _set_aside(conn, account_id, *, audit):
+def _set_aside(conn, account_id, *, audit, step="enough", reason="few_industry_posts"):
     conn.execute(
         "INSERT INTO iai_set_aside (platform, account_id, step, reasons, run_id, final, "
-        "audit) VALUES ('x', %s, 'enough', ARRAY['few_industry_posts'], 'r1', true, %s)",
-        (account_id, audit),
+        "audit) VALUES ('x', %s, %s, ARRAY[%s], 'r1', true, %s)",
+        (account_id, step, reason, audit),
     )
 
 
@@ -83,14 +83,27 @@ def test_verifying_an_account_on_to_review_moves_that_account_only(conn):
     assert rows == [("a1", "verified", "p")]
 
 
-def test_a_set_aside_account_cannot_be_verified(conn):
+def test_an_account_set_aside_by_a_code_check_cannot_be_verified(conn):
     _account(conn, "a1", "set_aside")
+    _set_aside(conn, "a1", audit=False)
     conn.commit()
     with pytest.raises(dv.DecisionRefused, match="not one a person decides"):
         dv.decide(conn, platform="x", account_id="a1", action="verify", by="p")
     conn.rollback()
     assert _status(conn, "a1") == "set_aside"
     assert conn.execute("SELECT count(*) FROM iai_decision").fetchone()[0] == 0
+
+
+def test_an_account_set_aside_on_codes_rating_can_still_be_verified(conn):
+    # Rule 2's entry for the account model: a final low rating stays on the Rated
+    # list, where a person may verify it (#854 review, round 2).
+    _account(conn, "a1", "set_aside")
+    _set_aside(conn, "a1", audit=False, step="model", reason="low_rating")
+    conn.commit()
+    got = dv.decide(conn, platform="x", account_id="a1", action="verify", by="p")
+    assert got == {"ok": True, "decision": "verified", "industry": "legal"}
+    assert _status(conn, "a1") == "verified"
+    assert conn.execute("SELECT count(*) FROM iai_set_aside").fetchone()[0] == 0
 
 
 def test_an_audit_reading_of_an_account_moves_nothing_and_counts_once(conn):
@@ -122,3 +135,87 @@ def test_an_audit_reading_is_refused_on_a_community_no_longer_set_aside(conn):
         dv.decide_community(conn, name="lawtech", action="audit_agree", by="p")
     conn.rollback()
     assert conn.execute("SELECT count(*) FROM iai_community_decision").fetchone()[0] == 0
+
+
+def _matcher():
+    from collect.industry_ai import community_discovery as cd
+    from collect.industry_ai import config as iai_config
+
+    cfg = iai_config.load()
+    ccfg = cd.load(cfg=cfg)
+    return cd.Matcher(cfg, ccfg), ccfg
+
+
+def test_a_community_found_again_is_written_again(conn):
+    # #854 review, 26: the reopen UPDATE once had 7 placeholders and 6 values, and no
+    # test reached it. Found twice, as a candidate and as an S2 set-aside.
+    from scripts import community_branch as cb
+
+    m, ccfg = _matcher()
+    meta = {
+        "name": "legaltechai",
+        "title": "Legal AI",
+        "public_description": "AI for lawyers",
+        "subscribers": 5000,
+        "over18": False,
+        "subreddit_type": "public",
+        "lang": "en",
+    }
+    small = {**meta, "name": "tinylawai", "subscribers": 10}
+    found = {
+        "legaltechai": {"meta": meta, "hits": {"AI legal": {"legal": "ai_pair"}}},
+        "tinylawai": {"meta": small, "hits": {"AI legal": {"legal": "ai_pair"}}},
+    }
+    first = cb.record_found(conn, found, "r1", m, ccfg, set())
+    conn.commit()
+    assert first["new"] == 2
+    again = {k: {**v, "hits": {"legal AI": {"legal": "ai_pair"}}} for k, v in found.items()}
+    second = cb.record_found(conn, again, "r2", m, ccfg, set())
+    conn.commit()
+    assert second["seen_before"] == 2
+    rows = dict(conn.execute("SELECT name, status FROM iai_community ORDER BY name").fetchall())
+    assert rows == {"legaltechai": "candidate", "tinylawai": "set_aside"}
+    kw = conn.execute(
+        "SELECT found->'search'->'keywords', last_seen_run FROM iai_community "
+        "WHERE name = 'legaltechai'"
+    ).fetchone()
+    assert kw == (["AI legal", "legal AI"], "r2")
+
+
+def test_retention_clears_post_openings_and_bios_and_marks_them(conn):
+    # #854 review, round 2 (5): the Industry AI lane's clear_text_after_days.
+    from datetime import UTC, datetime, timedelta
+
+    from scripts.run_account_discovery import retention
+
+    now = datetime.now(UTC)
+    old, new = now - timedelta(days=40), now - timedelta(days=5)
+    profile = json.dumps({"profile": {"bio": "AI for law firms", "followers": 900}})
+    for aid, at in (("old", old), ("new", new)):
+        _account(conn, aid, "to_review")
+        conn.execute(
+            "UPDATE iai_candidate SET counts = %s, looked_up_at = %s WHERE account_id = %s",
+            (profile, at, aid),
+        )
+        conn.execute(
+            "INSERT INTO iai_discovery_rating (platform, account_id, run_id, state, rating, "
+            "evidence, rated_at) VALUES ('x', %s, 'r1', 'answered', 4, %s, %s)",
+            (
+                aid,
+                json.dumps([{"text": "We use a model to draft", "url": "u", "industry": "legal"}]),
+                at,
+            ),
+        )
+    conn.commit()
+    dcfg = {"retention": {"candidate_days": 90, "set_aside_days": 180}}
+    got = retention(conn, dcfg, now, 30)
+    assert got["openings_cleared"] == 1 and got["bios_cleared"] == 1
+    ev = dict(conn.execute("SELECT account_id, evidence FROM iai_discovery_rating").fetchall())
+    assert ev["old"] == [{"url": "u", "industry": "legal", "text_cleared": True}]
+    assert ev["new"][0]["text"] == "We use a model to draft"
+    prof = dict(conn.execute("SELECT account_id, counts->'profile' FROM iai_candidate").fetchall())
+    assert prof["old"] == {"followers": 900, "bio_cleared": True}
+    assert prof["new"]["bio"] == "AI for law firms"
+    # A second pass clears nothing more.
+    again = retention(conn, dcfg, now, 30)
+    assert again["openings_cleared"] == 0 and again["bios_cleared"] == 0

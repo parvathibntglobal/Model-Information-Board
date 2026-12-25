@@ -60,8 +60,9 @@ export default function DiscoveredAccountsInfo() {
     <div className="stack stack-4">
       <p className="dim iai-note">
         Pipeline <span className="mono">{d.pipeline_version}</span>. Code decides what is junk and whether there is
-        enough to read; one model reads what is left and proposes a rating; a person verifies every account.
-        There is no score.
+        enough to read; one model lists each account&apos;s substantive AI posts, code rates the account from that
+        list to order it and to decide whether it reaches To review, and a person verifies every account. No rating
+        or score is shown: the page shows the counts it is worked out from.
       </p>
 
       <Card n={1} title="Search" lead="Keyword searches on X and Bluesky, by industry. A post's author becomes a candidate; the post itself is not saved.">
@@ -173,7 +174,7 @@ export default function DiscoveredAccountsInfo() {
           ['Provider asked first (its prompt cache is per provider)', m.provider.order.join(', ')],
           ['Providers never used', m.provider.ignore.join(', ') || 'none'],
           ['Asked again after an invalid answer, at most', `${m.max_asks} calls`],
-          ['Rating held to 2 when it sells and its posts link to its own sites over', pct(m.self_promo_share)],
+          [`Rating held to ${m.capped_max_rating} when it sells and its posts link to its own sites over`, pct(m.self_promo_share)],
           [`Rating held to ${m.capped_max_rating} for the categories`, m.capped_categories.map((c) => CATEGORY_WORDS[c] || words(c)).join(', ')],
           [`Rating held to ${m.capped_max_rating} when its posts read as generated`, 'yes'],
           ['Main industry general AI: rated at most', `${m.general_max_rating} of 5`],
@@ -211,6 +212,7 @@ export default function DiscoveredAccountsInfo() {
           ['Audit list, set-asides drawn a run at each of junk, enough and model', d.audit.per_step],
           ['A queued account no search has seen is removed after', `${d.retention.candidate_days} days`],
           ['A set-aside keeps its counts for', `${d.retention.set_aside_days} days`],
+          ['Post openings and profile bios are cleared after (the Industry AI lane\'s retention)', `${d.retention.text_days} days`],
         ]} />
       </Card>
 

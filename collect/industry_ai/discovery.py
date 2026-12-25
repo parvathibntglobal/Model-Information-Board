@@ -119,7 +119,8 @@ _JUDGE = {"enabled", "model", "model_suffixes", "endpoint", "daily_budget_usd", 
           "keep_min_rating", "max_asks", "timeout_seconds", "stop_after_failures",
           "max_minutes", "self_promo_share", "general_max_rating", "instructions",
           "definition", "rating_scale", "standards", "kinds", "categories",
-          "reasoning_effort", "capped_categories", "capped_max_rating", "provider"}
+          "reasoning_effort", "capped_categories", "capped_max_rating", "provider",
+          "unmet_rating", "nothing_listed_rating", "rated_list_min"}
 _RETENTION = {"candidate_days", "set_aside_days"}
 
 
@@ -342,7 +343,8 @@ def load(cfg: Config, path: Path | None = None) -> dict[str, Any]:
         raise DiscoveryConfigError("judge.rating_scale must describe each rating 1 to 5")
     if not 2 <= int(jd["keep_min_rating"]) <= 5:
         raise DiscoveryConfigError("judge.keep_min_rating must be a rating 2 to 5")
-    for k in ("general_max_rating", "capped_max_rating"):
+    for k in ("general_max_rating", "capped_max_rating", "unmet_rating",
+              "nothing_listed_rating", "rated_list_min"):
         if not isinstance(jd[k], int) or isinstance(jd[k], bool) or not 1 <= jd[k] <= 5:
             raise DiscoveryConfigError(f"judge.{k} must be a rating 1 to 5")
     _texts(jd["kinds"], "judge.kinds")

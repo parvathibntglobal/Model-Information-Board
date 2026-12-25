@@ -16,10 +16,11 @@ rebuilt 2026-12-16 with the pipeline, disc-4).
   decide_community  a person's decision on one community, one `iai_community_decision`
                   row each (2026-12-23)
 
-THERE IS NO SCORE. Every figure shown is a count code made over the account's own
-posts, or code's rating, worked out from the posts the model listed, beside the model's
-reason and evidence (the openings of at most `judge.evidence_posts` posts it listed,
-taken by code). An unknown count is null, never 0 (rule 6). No machine's name is stored
+THERE IS NO SCORE ON THE PAGE. Every figure shown is a count code made over the
+account's own posts or the posts the model listed, beside the model's reason and
+evidence (the openings of at most `judge.evidence_posts` posts it listed, taken by
+code). Code's rating orders the lists and is never sent (#854 review: rule 3's first
+exception). An unknown count is null, never 0 (rule 6). No machine's name is stored
 or sent: a run says only whether it ran on this machine or another host.
 
 DECLARED UNREAD (rule 9, #854 review, 2026-12-25). These routes are waived by
@@ -68,9 +69,8 @@ _NO_TABLES = ("The account discovery tables are not on this database: migration 
 #: ARCHIVE_SCHEMA; not imported, as judge/ never imports collect/). Kept apart so the
 #: two never mix; only the kept posts' accounts are meant for the shared database.
 SOURCES = {"search": "public", "kept_posts": "disc_archive"}
-#: The lowest rating the Rated list shows (accounts the model rated under the keep
-#: rating, set aside or waiting): Parvathi, 2026-12-17, "at least 2 and above".
-RATED_MIN = 2
+#: The lowest rating the Rated list shows is `judge.rated_list_min` in the contract
+#: (Parvathi, 2026-12-17, "at least 2 and above"; moved there, #854 review, 20).
 
 
 class DecisionRefused(ValueError):
@@ -123,6 +123,18 @@ def _industry_names(mtime: float) -> dict[str, str]:
     return {d: v.get("name") or d for d, v in (raw.get("domains") or {}).items()}
 
 
+@lru_cache(maxsize=4)
+def _text_days(mtime: float) -> int:
+    raw = yaml.safe_load(INDUSTRY_CONTRACT.read_text(encoding="utf-8"))
+    return int(raw["retention"]["clear_text_after_days"])  # no default (rule 12)
+
+
+def text_days() -> int:
+    """How long discovery keeps post openings and bios: the Industry AI lane's
+    `retention.clear_text_after_days` (#854 review, 5)."""
+    return _text_days(INDUSTRY_CONTRACT.stat().st_mtime)
+
+
 def industry_names() -> dict[str, str]:
     """Each industry's name as contract/industry_ai.yaml gives it (read again when the
     file changes)."""
@@ -171,7 +183,7 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
         "ORDER BY r.rating DESC NULLS LAST, c.platform, c.account_id", params).fetchall()
     accounts = []
     for (platform, aid, handle, status, on_list, industry, industry_from, industries, guessed,
-         labels, counts, found, looked_up_at, rating, category, reason, evidence,
+         labels, counts, found, looked_up_at, _rating, category, reason, evidence,
          rated_at, rating_note, model_main, reads_generated, rating_run, version,
          decision, d_reason, d_by, d_at) in rows:
         c = counts or {}
@@ -192,7 +204,10 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
             # the industry there, which is not applying AI in it.
             "also_mentions": c.get("also_mentions") or {},
             "guessed": list(guessed or []), "labels": list(labels or []),
-            "rating": rating, "category": category, "rating_reason": reason,
+            # NO RATING IS SENT (#854 review, rule 3's first exception): code's rating
+            # orders `_account_rows` (ORDER BY r.rating) and stops here; the page shows
+            # the counts it is worked out from (`application_posts`).
+            "category": category, "rating_reason": reason,
             "rating_note": rating_note, "evidence": evidence or [],
             "rated_at": _iso(rated_at), "looked_up_at": _iso(looked_up_at),
             "first_person_search": bool((found or {}).get("first_person")),
@@ -222,8 +237,8 @@ def _account_rows(conn, where: str, params: tuple = ()) -> list[dict[str, Any]]:
 
 def accounts_view(conn, source: str = "search") -> dict[str, Any]:
     """To review, Verified, Rejected, the Rated list and the audit list, of one source
-    (`SOURCES`). The Rated list: accounts whose newest rating is `RATED_MIN` or more
-    and that are not on To review or decided (set aside - mostly under the keep
+    (`SOURCES`). The Rated list: accounts whose newest rating is `judge.rated_list_min`
+    or more and that are not on To review or decided (set aside - mostly under the keep
     rating, a few by a later check - or waiting again), every pipeline version, each
     with its version; the page filters them. Any other account still queued, or set
     aside and not drawn for the audit, is counted and not listed."""
@@ -234,9 +249,10 @@ def accounts_view(conn, source: str = "search") -> dict[str, Any]:
         return {"reason": _NO_TABLES}
     names = industry_names()
     cfg = contract()
+    rated_min = int(cfg["judge"]["rated_list_min"])
     accounts = _account_rows(conn, "c.status IN ('to_review', 'verified', 'rejected')")
     rated = _account_rows(conn, "c.status IN ('queued', 'set_aside') AND r.rating >= %s",
-                          (RATED_MIN,))
+                          (rated_min,))
     audit = [{
         "platform": platform, "account_id": aid, "handle": handle,
         "url": _profile_url(platform, handle, aid), "step": step,
@@ -258,7 +274,6 @@ def accounts_view(conn, source: str = "search") -> dict[str, Any]:
         "source": source,
         "sources": sources_here(conn),
         "pipeline_version": cfg["pipeline_version"],
-        "rated_min": RATED_MIN,
         "accounts": accounts,
         "rated": rated,
         "audit": audit,
@@ -270,6 +285,7 @@ def accounts_view(conn, source: str = "search") -> dict[str, Any]:
                                     "set_aside")},
         "set_aside_total": conn.execute("SELECT count(*) FROM iai_set_aside").fetchone()[0],
         "keep_min_rating": int(cfg["judge"]["keep_min_rating"]),
+        "text_days": text_days(),
         "categories": list(cfg["judge"]["categories"]),
         # The AI experts list's bar, per platform, so the page says how an account
         # got there (contract enough.ai_experts).
@@ -521,6 +537,15 @@ def _run_platforms(requests, counts, detail) -> list[str]:
     return found
 
 
+def _without_ratings(counts: dict | None) -> dict:
+    """A run's counts without its accounts-by-rating tally (#854 review, rule 3): the
+    rating is never sent, so neither is its distribution. The run's log keeps it."""
+    out = dict(counts or {})
+    if isinstance(out.get("model"), dict):
+        out["model"] = {k: v for k, v in out["model"].items() if k != "ratings"}
+    return out
+
+
 def runs_view(conn, source: str = "search") -> dict[str, Any]:
     """The last runs (dry runs and failed runs included: every request is on the
     record), what is set aside by step and reason, accounts by status, the spend; of
@@ -547,7 +572,7 @@ def runs_view(conn, source: str = "search") -> dict[str, Any]:
             # Never the machine's name: only whether it was this one.
             "ran_here": machine == here,
             "requests": {k: v for k, v in (requests or {}).items() if v},
-            "search_queries": by_status, "run_counts": counts or {},
+            "search_queries": by_status, "run_counts": _without_ratings(counts),
             "platforms": _run_platforms(requests, counts, detail),
             "notes": (detail or {}).get("notes") or [],
         })
@@ -649,7 +674,7 @@ def info() -> dict[str, Any]:
                   # The provider asked first, and those never used (2026-12-18).
                   "provider": jd["provider"]},
         "audit": cfg["audit"],
-        "retention": cfg["retention"],
+        "retention": {**cfg["retention"], "text_days": text_days()},
         "communities": communities_info(names),
     }
 
@@ -682,7 +707,8 @@ def decide(conn, *, platform: str, account_id: str, action: str, by: str,
     """One decision, recorded as an `iai_decision` row naming who made it, in the
     tables of the account's source (`SOURCES`).
 
-    verify       an account on To review (or rejected before) becomes verified;
+    verify       an account on To review (or rejected before, or set aside on code's
+                 rating) becomes verified;
                  `industry` files it under another industry than the model's
                  (`industry_from` becomes `person`)
     reject       needs a reason; the account is never queued or looked up again
@@ -709,10 +735,20 @@ def decide(conn, *, platform: str, account_id: str, action: str, by: str,
         return {"ok": True, "decision": action}
     row = conn.execute("SELECT status, industry FROM iai_candidate WHERE platform = %s "
                        "AND account_id = %s FOR UPDATE", who).fetchone()
-    if row is None or row[0] not in ("to_review", "verified", "rejected"):
+    # An account set aside on code's rating (step `model`, final after a second low
+    # rating) stays on the Rated list, where a person may still verify or reject it
+    # (rule 2's entry for the account model). Any other set-aside is not decided here.
+    by_model = row is not None and row[0] == "set_aside" and conn.execute(
+        "SELECT 1 FROM iai_set_aside WHERE platform = %s AND account_id = %s "
+        "AND step = 'model'", who).fetchone() is not None
+    if row is None or (row[0] not in ("to_review", "verified", "rejected") and not by_model):
         raise DecisionRefused("that account is not one a person decides: only an account "
                               "on To review (rated there by the model, or put on the AI "
-                              "experts list by code), or one already decided")
+                              "experts list by code), one set aside on code's rating, or "
+                              "one already decided")
+    if by_model:
+        conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND account_id = %s",
+                     who)
     if action == "reject":
         if not reason:
             raise DecisionRefused("a rejection needs its reason")

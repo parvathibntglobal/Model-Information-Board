@@ -975,6 +975,27 @@ def test_x_searches_carry_their_own_window_and_age_cutoff():
     assert len(" " + got) <= disc.X_DATES_CHARS
 
 
+def test_a_bluesky_feed_answer_with_no_feed_list_is_a_failed_read(tmp_path):
+    # #854 review, 18 (rule 6): a 200 with no `feed` is not an account with no posts.
+    from collect.adapters import bluesky
+    from collect.rawstore import RawStore
+
+    answers = iter([{"cursor": None}, {"feed": []}])
+
+    class _NoWait:
+        def wait(self, url):
+            return 0.0
+
+    h = bluesky.BlueskyHarvester(
+        client=httpx.Client(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json=next(answers)))),
+        store=RawStore(tmp_path, remote=None), limiter=_NoWait())
+    run = bluesky.BlueskyRun(query="made up", started_at=NOW)
+    assert h.author_feed(run, "did:plc:made-up") is None
+    assert run.http_errors == 1
+    assert h.author_feed(run, "did:plc:made-up") == {"posts": [], "cursor": None, "count": 0}
+
+
 def test_bluesky_search_can_ask_for_top_posts_before_a_time(tmp_path):
     from collect.adapters import bluesky
     from collect.rawstore import RawStore

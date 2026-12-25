@@ -635,9 +635,15 @@ judge:
   # HOW CODE RATES (2026-12-17; J5 until then checked the model's own rating against
   # these): counted over the listed posts in the MAIN INDUSTRY the model names (for
   # general_ai, the posts listed as general_ai). `min_share` is of all the posts it
-  # lists. The highest rating met is given; none met is 2, or 1 when nothing is
-  # listed and the category is `other`; then the caps above. `rating_scale` is what
+  # lists. The highest rating met is given; none met is `unmet_rating`, or
+  # `nothing_listed_rating` when nothing is listed and the category is `other`; then
+  # the caps above. Both moved here from code (#854 review, 20), with no default there. `rating_scale` is what
   # each rating means, for the page; the model is no longer asked for one.
+  unmet_rating: 2
+  nothing_listed_rating: 1
+  # The page's Rated list shows accounts rated this or more that are not on To review
+  # (what the keep bar leaves out); moved from code (#854 review, 20).
+  rated_list_min: 2
   standards:
     5: {min_posts: 4, min_share: 0.5}
     4: {min_posts: 3, min_share: 0}

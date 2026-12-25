@@ -585,12 +585,30 @@ def draw_audit(conn, run_id: str, per_step: int, rng: random.Random) -> dict[str
     return drawn
 
 
-def retention(conn, dcfg: dict, now: datetime) -> dict[str, int]:
+def retention(conn, dcfg: dict, now: datetime, text_days: int) -> dict[str, int]:
     """A queued candidate no search has seen for `retention.candidate_days` is removed
     (with its ratings); a set-aside row older than `retention.set_aside_days` keeps
     only its id, step, reasons and date - which is what keeps a dropped account from
-    being looked up again."""
+    being looked up again.
+
+    THE TEXT DISCOVERY KEEPS IS CLEARED after `text_days`, the Industry AI lane's
+    `retention.clear_text_after_days` (#854 review, 5), whatever the account's status:
+    a rating's post openings (the links, industries and kinds stay, each marked
+    `text_cleared`) and the stored profile bio (`profile.bio_cleared`). A cleared
+    opening is never shown as an empty one (rule 6)."""
     r = dcfg["retention"]
+    text_cut = now - timedelta(days=int(text_days))
+    openings = conn.execute(
+        "UPDATE iai_discovery_rating SET evidence = (SELECT coalesce(jsonb_agg("
+        "(e - 'text'::text) || '{\"text_cleared\": true}'::jsonb), '[]'::jsonb) "
+        "FROM jsonb_array_elements(evidence) e) WHERE rated_at < %s AND EXISTS "
+        "(SELECT 1 FROM jsonb_array_elements(evidence) e WHERE e ? 'text')",
+        (text_cut,)).rowcount
+    bios = conn.execute(
+        "UPDATE iai_candidate SET counts = jsonb_set(counts, '{profile}', "
+        "((counts->'profile') - 'bio'::text) || '{\"bio_cleared\": true}'::jsonb) "
+        "WHERE looked_up_at < %s AND jsonb_typeof(counts->'profile') = 'object' "
+        "AND counts->'profile' ? 'bio'", (text_cut,)).rowcount
     gone = conn.execute(
         "DELETE FROM iai_candidate WHERE status = 'queued' AND last_seen_at < %s "
         "RETURNING platform, account_id",
@@ -602,7 +620,8 @@ def retention(conn, dcfg: dict, now: datetime) -> dict[str, int]:
         "UPDATE iai_set_aside SET counts = '{}'::jsonb, handle = NULL, audit = false "
         "WHERE set_aside_at < %s AND counts <> '{}'::jsonb",
         (now - timedelta(days=int(r["set_aside_days"])),)).rowcount
-    return {"candidates_removed": len(gone), "set_asides_cut_down": cut}
+    return {"candidates_removed": len(gone), "set_asides_cut_down": cut,
+            "openings_cleared": openings, "bios_cleared": bios}
 
 
 def to_ai_experts(conn, who: tuple[str, str]) -> int:
@@ -1400,7 +1419,8 @@ def main(argv: list[str] | None = None) -> int:
         log.event("step", step="model", **counts["model"])
 
         counts["audit"] = draw_audit(conn, run_id, int(dcfg["audit"]["per_step"]), rng)
-        counts["retention"] = retention(conn, dcfg, now)
+        counts["retention"] = retention(conn, dcfg, now,
+                                        cfg.retention["clear_text_after_days"])
         counts["seconds"] = round(time.monotonic() - t0)
         say(f"\nAudit list: {counts['audit']} | retention: {counts['retention']}")
         say("\nWhat each keyword query has brought (this version, every run so far)")
