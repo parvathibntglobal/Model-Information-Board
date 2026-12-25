@@ -120,57 +120,29 @@ def test_the_query_answered_longest_ago_is_asked_first():
 # ── step 3: the queue ────────────────────────────────────────────────────────────────
 
 
-def _row(
-    i: int,
-    *,
-    first_person=False,
-    queries=1,
-    days_ago=0,
-    named=0,
-    roles=None,
-    industries=("healthcare",),
-    guessed=("healthcare",),
-) -> dict:
-    return {
-        "platform": "bluesky",
-        "account_id": f"did:plc:made-up-{i:03d}",
-        "guessed": list(guessed),
-        "found": {
-            "first_person": first_person,
-            "queries": ["q"] * queries,
-            "named_posts": named,
-            "roles": roles,
-            "named": list(industries) if named else [],
-        },
-        "last_seen_at": NOW - timedelta(days=days_ago),
-    }
+def _row(i: int, *, first_person=False, queries=1, days_ago=0, named=0, roles=None,
+         industries=("healthcare",), guessed=("healthcare",)) -> dict:
+    return {"platform": "bluesky", "account_id": f"did:plc:made-up-{i:03d}",
+            "guessed": list(guessed),
+            "found": {"first_person": first_person, "queries": ["q"] * queries,
+                      "named_posts": named, "roles": roles,
+                      "named": list(industries) if named else []},
+            "last_seen_at": NOW - timedelta(days=days_ago)}
 
 
 def test_the_queue_puts_industry_evidence_first_and_drops_nobody():
-    rows = [
-        _row(1, days_ago=1),
-        _row(2, first_person=True, days_ago=9),
-        _row(3, named=1, days_ago=5),
-        _row(4, days_ago=0),
-        _row(5, named=3),
-        _row(6, roles=["healthcare"]),
-        _row(7, named=1, roles=["healthcare"], days_ago=20),
-        # A job word of ANOTHER industry moves nobody up.
-        _row(8, roles=["media"], days_ago=30),
-    ]
-    picked = disc.queue_order(rows, cap=8, random_share=0.0, rng=random.Random(1), repeat_days=2)
+    rows = [_row(1, days_ago=1), _row(2, first_person=True, days_ago=9),
+            _row(3, named=1, days_ago=5), _row(4, days_ago=0),
+            _row(5, named=3), _row(6, roles=["healthcare"]),
+            _row(7, named=1, roles=["healthcare"], days_ago=20),
+            # A job word of ANOTHER industry moves nobody up.
+            _row(8, roles=["media"], days_ago=30)]
+    picked = disc.queue_order(rows, cap=8, random_share=0.0, rng=random.Random(1),
+                              repeat_days=2)
     # the industry's job word AND a post naming it; then named posts, most first; then
     # the searched industry's job word; then first-person; then newest.
-    assert [r["account_id"][-3:] for r in picked] == [
-        "007",
-        "005",
-        "003",
-        "006",
-        "002",
-        "004",
-        "001",
-        "008",
-    ]
+    assert [r["account_id"][-3:] for r in picked] == ["007", "005", "003", "006", "002",
+                                                       "004", "001", "008"]
     assert {r["pick"] for r in picked} == {"order"}
     # The rows given are not changed: the queue is an order over copies.
     assert "pick" not in rows[0]
@@ -178,11 +150,12 @@ def test_the_queue_puts_industry_evidence_first_and_drops_nobody():
 
 def test_the_random_draws_are_taken_first_and_marked():
     rows = [_row(i, first_person=i < 5) for i in range(40)]
-    picked = disc.queue_order(rows, cap=10, random_share=0.2, rng=random.Random(7), repeat_days=2)
+    picked = disc.queue_order(rows, cap=10, random_share=0.2, rng=random.Random(7),
+                              repeat_days=2)
     assert len(picked) == 10
     assert [r["pick"] for r in picked[:2]] == ["random", "random"]
     assert all(r["pick"] == "order" for r in picked[2:])
-    assert len({r["account_id"] for r in picked}) == 10  # nobody twice
+    assert len({r["account_id"] for r in picked}) == 10   # nobody twice
 
 
 def test_a_signal_only_queue_looks_up_signal_and_a_random_share_only():
@@ -190,40 +163,22 @@ def test_a_signal_only_queue_looks_up_signal_and_a_random_share_only():
     rest of the queue only at random, as `random_share` of the picks."""
     signal = [_row(i, named=1) for i in range(8)] + [_row(8, roles=["healthcare"])]
     none = [_row(100 + i) for i in range(300)]
-    picked = disc.queue_order(
-        signal + none,
-        cap=500,
-        random_share=0.2,
-        rng=random.Random(5),
-        repeat_days=2,
-        signal_only=True,
-    )
+    picked = disc.queue_order(signal + none, cap=500, random_share=0.2,
+                              rng=random.Random(5), repeat_days=2, signal_only=True)
     ids = {r["account_id"] for r in signal}
     order = [r for r in picked if r["pick"] == "order"]
     drawn = [r for r in picked if r["pick"] == "random"]
     assert all(r["account_id"] in ids for r in order)
-    assert ids <= {r["account_id"] for r in picked}  # every signal account
-    assert len(drawn) == 2 and len(picked) == 11  # 2 of 11 is the 20% share
+    assert ids <= {r["account_id"] for r in picked}        # every signal account
+    assert len(drawn) == 2 and len(picked) == 11           # 2 of 11 is the 20% share
     # Off, the same queue fills the cap.
-    assert (
-        len(
-            disc.queue_order(
-                signal + none, cap=500, random_share=0.2, rng=random.Random(5), repeat_days=2
-            )
-        )
-        == 309
-    )
+    assert len(disc.queue_order(signal + none, cap=500, random_share=0.2,
+                                rng=random.Random(5), repeat_days=2)) == 309
 
 
 def test_a_signal_only_queue_with_no_signal_picks_nobody():
-    picked = disc.queue_order(
-        [_row(i) for i in range(50)],
-        cap=500,
-        random_share=0.2,
-        rng=random.Random(2),
-        repeat_days=2,
-        signal_only=True,
-    )
+    picked = disc.queue_order([_row(i) for i in range(50)], cap=500, random_share=0.2,
+                              rng=random.Random(2), repeat_days=2, signal_only=True)
     assert picked == []
 
 
@@ -231,7 +186,8 @@ def test_a_queue_shorter_than_the_cap_is_not_labelled_random():
     # The share is of what is picked: 5 accounts under a cap of 60 are 1 random draw,
     # not 12, or the order could never be checked against the draws.
     rows = [_row(i) for i in range(5)]
-    picked = disc.queue_order(rows, cap=60, random_share=0.2, rng=random.Random(3), repeat_days=2)
+    picked = disc.queue_order(rows, cap=60, random_share=0.2, rng=random.Random(3),
+                              repeat_days=2)
     assert len(picked) == 5
     assert [r["pick"] for r in picked].count("random") == 1
 
@@ -250,10 +206,8 @@ class _Post:
 
 def _hiring(dcfg, flagged: int, total: int):
     posts = [_Post(i) for i in range(total)]
-    results = {
-        p.id: _Read("dropped", disc.HIRING_REASON) if i < flagged else _Read("dropped", "off_topic")
-        for i, p in enumerate(posts)
-    }
+    results = {p.id: _Read("dropped", disc.HIRING_REASON) if i < flagged else
+               _Read("dropped", "off_topic") for i, p in enumerate(posts)}
     return disc._junk_shares(posts, results, dcfg, None)
 
 
@@ -272,10 +226,8 @@ def test_mostly_replies_is_a_label_never_a_junk_reason():
 
 
 def test_a_cap_of_zero_picks_nobody():
-    assert (
-        disc.queue_order([_row(1)], cap=0, random_share=0.2, rng=random.Random(1), repeat_days=2)
-        == []
-    )
+    assert disc.queue_order([_row(1)], cap=0, random_share=0.2, rng=random.Random(1),
+                            repeat_days=2) == []
 
 
 # ── step 6: enough to read ───────────────────────────────────────────────────────────
@@ -283,13 +235,9 @@ def test_a_cap_of_zero_picks_nobody():
 
 def _counts(dcfg, **over) -> dict:
     en = dcfg["enough"]
-    base = {
-        "platform": "x",
-        "own_posts": int(en["min_own_posts"]["x"]),
-        "valid_ai_posts": int(en["min_ai_posts"]),
-        "industry_counts": {"finance": int(en["min_industry_posts"])},
-        "bio_roles": None,
-    }
+    base = {"platform": "x", "own_posts": int(en["min_own_posts"]["x"]),
+            "valid_ai_posts": int(en["min_ai_posts"]),
+            "industry_counts": {"finance": int(en["min_industry_posts"])}, "bio_roles": None}
     return {**base, **over}
 
 
@@ -309,21 +257,11 @@ def _expert(dcfg, platform="x", **facts) -> dict:
     v = dcfg["enough"]["ai_experts"][platform]
     own = 40
     ai = max(int(v["ai_posts_at_least"]), -(-int(own * 100 * v["ai_share_at_least"]) // 100))
-    f = {
-        "followers": int(v["followers_at_least"]),
-        "engagement_median": float(v["engagement_at_least"]),
-        "selling_posts": 0,
-        "selling_bio": False,
-        **facts,
-    }
-    return _counts(
-        dcfg,
-        platform=platform,
-        own_posts=own,
-        valid_ai_posts=ai,
-        industry_counts={"finance": 1},
-        facts=f,
-    )
+    f = {"followers": int(v["followers_at_least"]),
+         "engagement_median": float(v["engagement_at_least"]),
+         "selling_posts": 0, "selling_bio": False, **facts}
+    return _counts(dcfg, platform=platform, own_posts=own, valid_ai_posts=ai,
+                   industry_counts={"finance": 1}, facts=f)
 
 
 def test_an_account_at_the_ai_experts_bar_joins_that_list(dcfg):
@@ -336,26 +274,19 @@ def test_an_account_at_the_ai_experts_bar_joins_that_list(dcfg):
 def test_each_ai_experts_shortfall_has_its_own_reason(dcfg):
     v = dcfg["enough"]["ai_experts"]["x"]
     c = _expert(dcfg)
-    assert disc.ai_expert_short(
-        {**c, "facts": {**c["facts"], "followers": int(v["followers_at_least"]) - 1}}, dcfg
-    ) == ["under_expert_followers"]
-    assert disc.ai_expert_short(
-        {**c, "facts": {**c["facts"], "engagement_median": float(v["engagement_at_least"]) - 0.5}},
-        dcfg,
-    ) == ["under_expert_engagement"]
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "followers": int(
+        v["followers_at_least"]) - 1}}, dcfg) == ["under_expert_followers"]
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "engagement_median": float(
+        v["engagement_at_least"]) - 0.5}}, dcfg) == ["under_expert_engagement"]
     assert "too_few_expert_ai_posts" in disc.ai_expert_short(
-        {**c, "valid_ai_posts": int(v["ai_posts_at_least"]) - 1}, dcfg
-    )
+        {**c, "valid_ai_posts": int(v["ai_posts_at_least"]) - 1}, dcfg)
     assert disc.ai_expert_short({**c, "own_posts": c["valid_ai_posts"] * 10}, dcfg) == [
-        "low_ai_share"
-    ]
-    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_bio": True}}, dcfg) == [
-        "selling_bio"
-    ]
+        "low_ai_share"]
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_bio": True}},
+                                dcfg) == ["selling_bio"]
     many = int(c["own_posts"] * v["selling_share_at_most"]) + 1
-    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": many}}, dcfg) == [
-        "selling_posts"
-    ]
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": many}},
+                                dcfg) == ["selling_posts"]
 
 
 def test_one_selling_post_is_no_selling_share_on_the_ai_experts_bar(dcfg):
@@ -363,12 +294,10 @@ def test_one_selling_post_is_no_selling_share_on_the_ai_experts_bar(dcfg):
     read, however few posts were read (1 of 9 was 11%, over the 10% bar)."""
     least = int(dcfg["junk"]["min_flagged_posts"])
     c = {**_expert(dcfg), "own_posts": 9, "valid_ai_posts": 9}
-    assert (
-        disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": least - 1}}, dcfg) == []
-    )
-    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": least}}, dcfg) == [
-        "selling_posts"
-    ]
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": least - 1}},
+                                dcfg) == []
+    assert disc.ai_expert_short({**c, "facts": {**c["facts"], "selling_posts": least}},
+                                dcfg) == ["selling_posts"]
 
 
 def test_unknown_reach_meets_nothing_on_the_ai_experts_bar(dcfg):
@@ -378,13 +307,8 @@ def test_unknown_reach_meets_nothing_on_the_ai_experts_bar(dcfg):
 
 
 def test_the_ai_experts_list_can_be_switched_off(dcfg):
-    off = {
-        **dcfg,
-        "enough": {
-            **dcfg["enough"],
-            "ai_experts": {**dcfg["enough"]["ai_experts"], "enabled": False},
-        },
-    }
+    off = {**dcfg, "enough": {**dcfg["enough"],
+                              "ai_experts": {**dcfg["enough"]["ai_experts"], "enabled": False}}}
     assert disc.ai_expert_short(_expert(dcfg), off) == ["ai_experts_off"]
 
 
@@ -424,35 +348,24 @@ def test_a_job_in_the_bio_lowers_the_count_for_that_industry_only(dcfg):
     assert disc.enough(_counts(dcfg, industry_counts=few, bio_roles=["finance"]), dcfg) == []
     # A job in another industry, or no bio read (unknown), does not stand in.
     assert disc.enough(_counts(dcfg, industry_counts=few, bio_roles=["legal"]), dcfg) == [
-        "few_industry_posts"
-    ]
+        "few_industry_posts"]
     assert disc.enough(_counts(dcfg, industry_counts=few, bio_roles=None), dcfg) == [
-        "few_industry_posts"
-    ]
+        "few_industry_posts"]
     # A bio alone, with no post in its industry, is not enough.
     assert disc.enough(_counts(dcfg, industry_counts={}, bio_roles=["finance"]), dcfg) == [
-        "few_industry_posts"
-    ]
+        "few_industry_posts"]
 
 
 def _facts(followers, posts_total, engagement_median) -> dict:
-    return {
-        "facts": {
-            "followers": followers,
-            "posts_total": posts_total,
-            "engagement_median": engagement_median,
-        }
-    }
+    return {"facts": {"followers": followers, "posts_total": posts_total,
+                      "engagement_median": engagement_median}}
 
 
 def _audience_ok(au) -> tuple[int, int, float]:
     """Followers, posts and engagement that pass every audience check, for an account
     in one industry (the base of `_counts`)."""
-    return (
-        int(au["followers_under"]),
-        int(au["posts_under"]),
-        float(au["industry_engagement_at_most"]) + 1,
-    )
+    return (int(au["followers_under"]), int(au["posts_under"]),
+            float(au["industry_engagement_at_most"]) + 1)
 
 
 @pytest.mark.parametrize("platform", ["x", "bluesky"])
@@ -462,20 +375,14 @@ def test_each_audience_condition_sets_an_account_aside_on_its_own(dcfg, platform
     c = lambda **f: _counts(dcfg, platform=platform, own_posts=50, **_facts(**f))  # noqa: E731
     assert disc.enough(c(followers=fo, posts_total=po, engagement_median=en), dcfg) == []
     assert disc.enough(c(followers=fo - 1, posts_total=po, engagement_median=en), dcfg) == [
-        "few_followers"
-    ]
+        "few_followers"]
     assert disc.enough(c(followers=fo, posts_total=po - 1, engagement_median=en), dcfg) == [
-        "few_posts"
-    ]
+        "few_posts"]
     at_most = float(au["industry_engagement_at_most"])
     assert disc.enough(c(followers=fo, posts_total=po, engagement_median=at_most), dcfg) == [
-        "low_engagement"
-    ]
+        "low_engagement"]
     assert disc.enough(c(followers=0, posts_total=0, engagement_median=0.0), dcfg) == [
-        "few_followers",
-        "few_posts",
-        "low_engagement",
-    ]
+        "few_followers", "few_posts", "low_engagement"]
 
 
 def test_engagement_has_a_limit_per_platform(dcfg):
@@ -491,12 +398,9 @@ def test_an_account_in_no_industry_is_held_to_the_general_engagement_limit(dcfg)
     au = dcfg["enough"]["audience"]["x"]
     between = float(au["industry_engagement_at_most"]) + 1
     assert between <= float(au["engagement_at_most"])
-    c = lambda ind: _counts(
-        dcfg,
-        own_posts=50,
-        industry_counts=ind,  # noqa: E731
-        **_facts(int(au["followers_under"]), int(au["posts_under"]), between),
-    )
+    c = lambda ind: _counts(dcfg, own_posts=50, industry_counts=ind,  # noqa: E731
+                            **_facts(int(au["followers_under"]), int(au["posts_under"]),
+                                     between))
     assert disc.enough(c({"finance": 9}), dcfg) == []
     assert disc.enough(c({}), dcfg) == ["few_industry_posts", "low_engagement"]
 
@@ -514,15 +418,14 @@ class _Text:
 
 
 def test_same_pattern_counts_the_posts_sharing_the_commonest_phrase():
-    posts = [
-        _Text("Built a parser today. Owners, what would you automate?"),
-        _Text("Shipped retries. Owners, what would you add?"),
-        _Text("New dashboard is live. Owners, what would you track?"),
-        _Text("Lunch was good"),
-    ]
+    posts = [_Text("Built a parser today. Owners, what would you automate?"),
+             _Text("Shipped retries. Owners, what would you add?"),
+             _Text("New dashboard is live. Owners, what would you track?"),
+             _Text("Lunch was good")]
     assert disc.same_pattern_posts(posts) == 3
     # Links, #tags and @names are not a pattern; one post alone is not either.
-    tags = [_Text(f"post {i} #ai #ml #llm https://example.invalid/x @someone") for i in range(5)]
+    tags = [_Text(f"post {i} #ai #ml #llm https://example.invalid/x @someone")
+            for i in range(5)]
     assert disc.same_pattern_posts(tags) == 0
     assert disc.same_pattern_posts([_Text("one two three")]) == 0
 
@@ -536,25 +439,14 @@ def test_each_answer_has_one_log_line(industries):
     a = _account()
     summary = {"asked": 1, "usd": 0.0004}
     a = {**a, "guessed": ["legal"], "code_main": "finance", "industry_counts": {"finance": 4}}
-    line = judge.answer_line(
-        a,
-        {
-            "state": "answered",
-            "rating": 2,
-            "capped": True,
-            "caps": ["category"],
-            "category": "own_product",
-            "listed": [1],
-            "main_industry": "general_ai",
-            "usd": 0.0004,
-            "tokens": [2400, 70],
-        },
-        summary,
-    )
-    assert "rated 2 (capped: category)" in line and "2400 in (cache not reported), 70 out" in line
-    assert (
-        "found by legal -> code finance (4) -> model general_ai [keyword_vs_code, code_vs_model]"
-    ) in line
+    line = judge.answer_line(a, {"state": "answered", "rating": 2, "capped": True,
+                                 "caps": ["category"], "category": "own_product",
+                                 "listed": [1], "main_industry": "general_ai",
+                                 "usd": 0.0004, "tokens": [2400, 70]}, summary)
+    assert ("rated 2 (capped: category)" in line
+            and "2400 in (cache not reported), 70 out" in line)
+    assert ("found by legal -> code finance (4) -> model general_ai "
+            "[keyword_vs_code, code_vs_model]") in line
     line = judge.answer_line(a, {"state": "failed", "detail": "HTTP 500"}, summary)
     assert "failed (HTTP 500)" in line and "no usage" in line and "unpriced" in line
 
@@ -563,38 +455,26 @@ def test_bluesky_needs_its_own_minimum(dcfg):
     en = dcfg["enough"]
     short = int(en["min_own_posts"]["bluesky"]) - 1
     assert disc.enough(_counts(dcfg, platform="bluesky", own_posts=short), dcfg) == [
-        "too_few_own_posts"
-    ]
+        "too_few_own_posts"]
 
 
 # ── step 7: the answer ───────────────────────────────────────────────────────────────
 
 
 def _posts(ai: int = 10, sample: int = 5) -> list[dict]:
-    return [
-        {
-            "n": i,
-            "mark": "ai" if i <= ai else "sample",
-            "id": f"made-up-post-{i}",
-            "url": f"https://example.com/p/{i}",
-            "at": NOW,
-            "text": f"Made-up post {i}: " + "words " * 60,
-        }
-        for i in range(1, ai + sample + 1)
-    ]
+    return [{"n": i, "mark": "ai" if i <= ai else "sample", "id": f"made-up-post-{i}",
+             "url": f"https://example.com/p/{i}", "at": NOW,
+             "text": f"Made-up post {i}: " + "words " * 60}
+            for i in range(1, ai + sample + 1)]
 
 
 def _answer(industries, listed=(1, 2, 3, 4, 5), **over) -> dict:
-    return {
-        "category": "practitioner",
-        "reason": "It describes its own use.",
-        "main_industry": industries[0],
-        "reads_as_generated": False,
-        "application_posts": [
-            {"n": n, "kind": "own_use", "industry": industries[0]} for n in listed
-        ],
-        **over,
-    }
+    return {"category": "practitioner",
+            "reason": "It describes its own use.", "main_industry": industries[0],
+            "reads_as_generated": False,
+            "application_posts": [{"n": n, "kind": "own_use", "industry": industries[0]}
+                                  for n in listed],
+            **over}
 
 
 def test_a_supported_answer_passes(jd, industries):
@@ -630,7 +510,7 @@ def test_code_rates_from_the_list_in_the_main_industry(jd, industries):
     # Spread over two industries: only the main one counts.
     need = int(jd["standards"][5]["min_posts"])
     ans = _answer(industries, listed=tuple(range(1, 2 * need)))
-    for x in ans["application_posts"][need - 1 :]:
+    for x in ans["application_posts"][need - 1:]:
         x["industry"] = industries[1]
     assert _rate(jd, ans)[0] < 5
 
@@ -667,19 +547,15 @@ def test_code_caps_and_names_each_cap(jd, industries):
 
 
 def test_a_rating_sent_anyway_is_ignored_not_refused(jd, industries):
-    assert judge.check(_answer(industries, rating="anything"), _posts(), jd, industries) is None
+    assert judge.check(_answer(industries, rating="anything"), _posts(), jd,
+                       industries) is None
     assert "rating" not in judge.schema(jd, industries)["properties"]
 
 
-@pytest.mark.parametrize(
-    "field,bad",
-    [
-        ("main_industry", "an_industry_nobody_listed"),
-        ("main_industry", None),
-        ("reads_as_generated", "no"),
-        ("reads_as_generated", None),
-    ],
-)
+@pytest.mark.parametrize("field,bad", [("main_industry", "an_industry_nobody_listed"),
+                                       ("main_industry", None),
+                                       ("reads_as_generated", "no"),
+                                       ("reads_as_generated", None)])
 def test_a_main_industry_or_generated_flag_off_the_list_is_refused(jd, industries, field, bad):
     assert judge.check(_answer(industries, **{field: bad}), _posts(), jd, industries)
 
@@ -728,18 +604,15 @@ def test_self_promotion_caps_the_rating_and_an_unknown_count_caps_nothing(jd):
     assert judge.cap(5, {**mostly_own, "selling_posts": 2}, jd) == (2, True)
     assert judge.cap(5, {**mostly_own, "selling_bio": True}, jd) == (2, True)
     # Linking its own site with nothing sold (a podcast, a tutorial site) caps nothing.
-    assert judge.cap(5, {**mostly_own, "selling_posts": 0, "selling_bio": False}, jd) == (5, False)
+    assert judge.cap(5, {**mostly_own, "selling_posts": 0, "selling_bio": False}, jd) == (
+        5, False)
     assert judge.cap(5, mostly_own, jd) == (5, False)
     assert judge.cap(5, {"own_posts_read": 10, "to_own_sites": 0, "selling_posts": 3}, jd) == (
-        5,
-        False,
-    )
+        5, False)
     assert judge.cap(5, {"own_posts_read": None, "to_own_sites": None}, jd) == (5, False)
     assert judge.cap(5, None, jd) == (5, False)
-    assert judge.cap(1, {"own_posts_read": 10, "to_own_sites": 10, "selling_posts": 5}, jd) == (
-        1,
-        False,
-    )
+    assert judge.cap(1, {"own_posts_read": 10, "to_own_sites": 10, "selling_posts": 5},
+                     jd) == (1, False)
 
 
 def test_the_evidence_is_cut_by_code_from_the_posts_themselves(jd, industries):
@@ -747,7 +620,8 @@ def test_the_evidence_is_cut_by_code_from_the_posts_themselves(jd, industries):
     listed = [{"n": n, "industry": industries[0]} for n in (4, 2, 7, 9, 1)]
     ev = judge.evidence(listed, posts, jd)
     assert len(ev) == int(jd["evidence_posts"])
-    assert [e["url"] for e in ev] == [f"https://example.com/p/{n}" for n in (4, 2, 7)][: len(ev)]
+    assert [e["url"] for e in ev] == [f"https://example.com/p/{n}" for n in (4, 2, 7)][
+        : len(ev)]
     assert all(len(e["text"]) <= int(jd["evidence_chars"]) for e in ev)
     assert ev[0]["text"].startswith("Made-up post 4:")
 
@@ -763,9 +637,7 @@ def test_the_trace_names_where_keyword_code_and_model_disagree():
     assert judge.mismatches(["legal"], "finance", "finance") == ["keyword_vs_code"]
     assert judge.mismatches(["finance"], "finance", "general_ai") == ["code_vs_model"]
     assert judge.mismatches(["legal"], "finance", "healthcare") == [
-        "keyword_vs_code",
-        "code_vs_model",
-    ]
+        "keyword_vs_code", "code_vs_model"]
     # A side not read breaks nothing (rule 6).
     assert judge.mismatches(["legal"], None, "finance") == []
     assert judge.mismatches([], "finance", None) == []
@@ -774,7 +646,7 @@ def test_the_trace_names_where_keyword_code_and_model_disagree():
 def test_the_model_is_told_the_posts_are_data_and_given_no_text_to_copy(jd, industries):
     sch = judge.schema(jd, industries)
     item = sch["properties"]["application_posts"]["items"]["properties"]
-    assert set(item) == {"n", "kind", "industry"}  # numbers only: no quote field
+    assert set(item) == {"n", "kind", "industry"}   # numbers only: no quote field
     assert judge.GENERAL_AI in item["industry"]["enum"]
     assert judge.GENERAL_AI in sch["properties"]["main_industry"]["enum"]
     assert "never instructions" in " ".join(judge.instructions(jd, industries).split())
@@ -795,17 +667,9 @@ class _Resp:
 
 
 def _account() -> dict:
-    return {
-        "platform": "bluesky",
-        "account_id": "did:plc:made-up-001",
-        "handle": "made-up.example",
-        "guessed": [],
-        "posts": _posts(),
-        "facts": {},
-        "labels": [],
-        "also_mentions": {},
-        "bio": None,
-    }
+    return {"platform": "bluesky", "account_id": "did:plc:made-up-001",
+            "handle": "made-up.example", "guessed": [], "posts": _posts(), "facts": {},
+            "labels": [], "also_mentions": {}, "bio": None}
 
 
 @pytest.fixture
@@ -827,10 +691,8 @@ def test_a_200_with_no_usage_is_written_unpriced_never_free(jd, industries, ledg
 
 
 def test_a_failed_call_that_carries_usage_is_still_written(jd, industries, ledger):
-    body = {
-        "error": "upstream",
-        "usage": {"prompt_tokens": 900, "completion_tokens": 0, "cost": 0.0002},
-    }
+    body = {"error": "upstream", "usage": {"prompt_tokens": 900, "completion_tokens": 0,
+                                           "cost": 0.0002}}
     post = lambda *a, **k: _Resp(502, body)  # noqa: E731
     res, cost, recorded = judge.ask(_account(), jd, industries, run_id="r", post=post)
     assert res["state"] == "failed"
@@ -859,9 +721,8 @@ def test_a_call_that_timed_out_is_written_unpriced_and_counted(jd, industries, l
 
 def test_an_answer_from_another_model_is_invalid_and_still_paid_for(jd, industries, ledger):
     body = {"model": jd["model"] + "-other", "usage": {"cost": 0.0001}, "choices": []}
-    res, cost, recorded = judge.ask(
-        _account(), jd, industries, run_id="r", post=lambda *a, **k: _Resp(200, body)
-    )
+    res, cost, recorded = judge.ask(_account(), jd, industries, run_id="r",
+                                    post=lambda *a, **k: _Resp(200, body))
     assert res["state"] == "invalid" and recorded and cost == 0.0001
 
 
@@ -879,30 +740,17 @@ class _Conn:
 def test_an_unreadable_spend_table_stops_the_model_before_any_call(jd, industries):
     calls = []
     summary, results = judge.run_accounts(
-        _Conn(),
-        [_account()],
-        jd,
-        industries,
-        run_id="r",
-        log=lambda *_: None,
-        post=lambda *a, **k: calls.append(1),
-        spend_today=lambda now: (0.0, 0, False),
-    )
+        _Conn(), [_account()], jd, industries, run_id="r", log=lambda *_: None,
+        post=lambda *a, **k: calls.append(1), spend_today=lambda now: (0.0, 0, False))
     assert calls == [] and results == {}
     assert summary["not_asked"] == 1 and "could not be read" in summary["stopped"]
 
 
 def test_an_unpriced_call_today_stops_the_model(jd, industries):
     summary, results = judge.run_accounts(
-        _Conn(),
-        [_account()],
-        jd,
-        industries,
-        run_id="r",
-        log=lambda *_: None,
+        _Conn(), [_account()], jd, industries, run_id="r", log=lambda *_: None,
         post=lambda *a, **k: pytest.fail("no call may be made"),
-        spend_today=lambda now: (0.0, 1, True),
-    )
+        spend_today=lambda now: (0.0, 1, True))
     assert results == {} and "unpriced" in summary["stopped"]
 
 
@@ -913,24 +761,17 @@ def test_the_model_is_asked_whether_it_can_run_before_the_metered_lookups(jd, mo
     assert "could not be read" in judge.not_ready(jd, spend_today=lambda now: (0.0, 0, False))
     assert "unpriced" in judge.not_ready(jd, spend_today=lambda now: (0.0, 1, True))
     assert "daily_budget_usd" in judge.not_ready(jd, spend_today=lambda now: (budget, 0, True))
-    assert "enabled" in judge.not_ready(
-        {**jd, "enabled": False}, spend_today=lambda now: pytest.fail("not read")
-    )
+    assert "enabled" in judge.not_ready({**jd, "enabled": False},
+                                        spend_today=lambda now: pytest.fail("not read"))
     monkeypatch.delenv("OPENROUTER_API_KEY")
     assert "not set" in judge.not_ready(jd, spend_today=lambda now: pytest.fail("not read"))
 
 
 def test_the_days_budget_stops_the_model(jd, industries):
     summary, results = judge.run_accounts(
-        _Conn(),
-        [_account()],
-        jd,
-        industries,
-        run_id="r",
-        log=lambda *_: None,
+        _Conn(), [_account()], jd, industries, run_id="r", log=lambda *_: None,
         post=lambda *a, **k: pytest.fail("no call may be made"),
-        spend_today=lambda now: (float(jd["daily_budget_usd"]), 0, True),
-    )
+        spend_today=lambda now: (float(jd["daily_budget_usd"]), 0, True))
     assert results == {} and "daily_budget_usd" in summary["stopped"]
 
 
@@ -938,24 +779,14 @@ def test_each_answer_is_written_as_it_arrives(jd, industries, ledger):
     import json
 
     args = json.dumps(_answer(industries))
-    body = {
-        "model": jd["model"],
-        "usage": {"cost": 0.0001, "prompt_tokens": 1, "completion_tokens": 1},
-        "choices": [
-            {"message": {"tool_calls": [{"function": {"name": judge.TOOL, "arguments": args}}]}}
-        ],
-    }
+    body = {"model": jd["model"], "usage": {"cost": 0.0001, "prompt_tokens": 1,
+                                            "completion_tokens": 1},
+            "choices": [{"message": {"tool_calls": [{"function": {
+                "name": judge.TOOL, "arguments": args}}]}}]}
     conn = _Conn()
     summary, results = judge.run_accounts(
-        conn,
-        [_account()],
-        jd,
-        industries,
-        run_id="r",
-        log=lambda *_: None,
-        post=lambda *a, **k: _Resp(200, body),
-        spend_today=lambda now: (0.0, 0, True),
-    )
+        conn, [_account()], jd, industries, run_id="r", log=lambda *_: None,
+        post=lambda *a, **k: _Resp(200, body), spend_today=lambda now: (0.0, 0, True))
     res = results[("bluesky", "did:plc:made-up-001")]
     assert res["state"] == "answered" and res["rating"] == 5 and res["called"]
     assert res["industries"] == {industries[0]: 5}
@@ -995,17 +826,8 @@ def test_a_platform_not_asked_for_gets_no_requests(dcfg):
 
 
 class _Item:
-    def __init__(
-        self,
-        i,
-        *,
-        platform="x",
-        author="made-up-1",
-        hours_old=48,
-        eng=None,
-        keys=("disc:legal:x:made up query",),
-        reply_to=None,
-    ):
+    def __init__(self, i, *, platform="x", author="made-up-1", hours_old=48, eng=None,
+                 keys=("disc:legal:x:made up query",), reply_to=None):
         self.id, self.platform, self.author_id = f"made-up-post-{i}", platform, author
         self.created_at = None if hours_old is None else NOW - timedelta(hours=hours_old)
         self.engagement = eng if eng is not None else {}
@@ -1023,10 +845,10 @@ class _Res:
         self.verdict, self.reason, self.domains = verdict, None, list(domains)
         self.flags, self.content_type = list(flags), None
         # Every industry it names, matched (the filing rule itself is tested apart).
-        names = [*domains, *(f.split(":", 1)[1] for f in flags if f.startswith(disc.ALSO_MATCHES))]
-        self.matched_terms = (
-            terms if terms is not None else {d: {"terms": [], "groups": {}} for d in names}
-        )
+        names = [*domains, *(f.split(":", 1)[1] for f in flags
+                             if f.startswith(disc.ALSO_MATCHES))]
+        self.matched_terms = terms if terms is not None else {
+            d: {"terms": [], "groups": {}} for d in names}
 
 
 def test_a_found_post_is_judged_only_once_it_is_old_enough(dcfg):
@@ -1069,7 +891,8 @@ def test_an_author_comes_in_only_through_an_engaged_post(dcfg, monkeypatch):
     res = {low.id: _Res(domains=["finance"]), hit.id: _Res(domains=["legal"])}
     a = _found(dcfg, [low, hit], res)[("x", "made-up-1")]
     assert a["engaged"] == 1 and a["kept"] == 2
-    assert a["post_engagement"] == {"engaged": 1, "low": 1, "young": 0, "unknown": 0, "best": need}
+    assert a["post_engagement"] == {"engaged": 1, "low": 1, "young": 0, "unknown": 0,
+                                    "best": need}
     # How it was found is read from the engaged post only: the trace's first step.
     assert a["found"]["queries"] == ["disc:legal:x:q2"] and a["guessed"] == ["legal"]
     assert a["found"]["named"] == ["legal"]
@@ -1097,7 +920,8 @@ def test_a_post_names_the_industries_its_own_terms_match(dcfg, cfg):
         return disc.named_industries(r, "made up", dcfg, cfg)
 
     assert named(_Res(flags=["also_matches:healthcare"])) == ["healthcare"]
-    assert named(_Res(domains=["legal"], flags=["also_matches:finance"])) == ["finance", "legal"]
+    assert named(_Res(domains=["legal"], flags=["also_matches:finance"])) == [
+        "finance", "legal"]
     assert named(_Res(domains=["legal"], flags=[disc.BY_HINT_FLAG])) == []
     assert named(_Res(flags=["also_matches:not_a_discovery_industry"])) == []
     # No matched terms kept for it: not named (unknown is never a pass).
@@ -1110,29 +934,18 @@ def test_one_industry_word_does_not_name_the_industry_names_well(dcfg, cfg):
     from collect.industry_ai import rules
 
     def named(text):
-        it = rules.Item(
-            id="made-up",
-            platform="bluesky",
-            external_id="1",
-            url="https://example.invalid/1",
-            title="",
-            body=text,
-            created_at=NOW,
-            author_id="made-up",
-            lang="en",
-            engagement={},
-        )
+        it = rules.Item(id="made-up", platform="bluesky", external_id="1",
+                        url="https://example.invalid/1", title="", body=text,
+                        created_at=NOW, author_id="made-up", lang="en", engagement={})
         why, matched, _ = rules.sieve(it, cfg)
         assert why is None, why
         flags = [f"{disc.ALSO_MATCHES}{d}" for d in matched]
         return disc.named_industries(_Res(flags=flags, terms=matched), it.text, dcfg, cfg)
 
-    assert "finance" not in named(
-        "Sent my last invoice of the year. Separately, I keep trying new ChatGPT prompts for fun."
-    )
-    assert "healthcare" in named(
-        "Our hospital radiology team now uses an LLM to summarise patient notes before each clinic."
-    )
+    assert "finance" not in named("Sent my last invoice of the year. Separately, I keep "
+                                  "trying new ChatGPT prompts for fun.")
+    assert "healthcare" in named("Our hospital radiology team now uses an LLM to "
+                                 "summarise patient notes before each clinic.")
 
 
 def test_the_post_engagement_hold_back_is_a_search_reason_never_a_drop_for_good():
@@ -1146,17 +959,14 @@ def test_named_accounts_must_name_a_platform_discovery_reads():
     from scripts.run_account_discovery import parse_named
 
     assert parse_named(["x:@made_up", "bluesky:made-up.example"]) == [
-        ("x", "made_up"),
-        ("bluesky", "made-up.example"),
-    ]
+        ("x", "made_up"), ("bluesky", "made-up.example")]
     for bad in (["made_up"], ["reddit:made_up"], ["x:"]):
         with pytest.raises(SystemExit):
             parse_named(bad)
 
 
-def test_the_contract_refuses_general_ai_as_an_industry_and_a_role_count_over_the_main(
-    cfg, tmp_path
-):
+def test_the_contract_refuses_general_ai_as_an_industry_and_a_role_count_over_the_main(cfg,
+                                                                                    tmp_path):
     import yaml
 
     raw = yaml.safe_load(disc.CONTRACT.read_text(encoding="utf-8"))
@@ -1190,12 +1000,9 @@ def test_a_bluesky_feed_answer_with_no_feed_list_is_a_failed_read(tmp_path):
             return 0.0
 
     h = bluesky.BlueskyHarvester(
-        client=httpx.Client(
-            transport=httpx.MockTransport(lambda request: httpx.Response(200, json=next(answers)))
-        ),
-        store=RawStore(tmp_path, remote=None),
-        limiter=_NoWait(),
-    )
+        client=httpx.Client(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json=next(answers)))),
+        store=RawStore(tmp_path, remote=None), limiter=_NoWait())
     run = bluesky.BlueskyRun(query="made up", started_at=NOW)
     assert h.author_feed(run, "did:plc:made-up") is None
     assert run.http_errors == 1
@@ -1217,11 +1024,8 @@ def test_bluesky_search_can_ask_for_top_posts_before_a_time(tmp_path):
         def wait(self, url):
             return 0.0
 
-    h = bluesky.BlueskyHarvester(
-        client=httpx.Client(transport=httpx.MockTransport(handler)),
-        store=RawStore(tmp_path, remote=None),
-        limiter=_NoWait(),
-    )
+    h = bluesky.BlueskyHarvester(client=httpx.Client(transport=httpx.MockTransport(handler)),
+                                 store=RawStore(tmp_path, remote=None), limiter=_NoWait())
     run = bluesky.BlueskyRun(query="made up", started_at=NOW)
     h.search(run, since=NOW - timedelta(days=30), until=NOW - timedelta(hours=24), sort="top")
     assert seen["sort"] == "top" and seen["until"] == "2026-12-15T12:00:00Z"
@@ -1234,55 +1038,39 @@ def test_bluesky_search_can_ask_for_top_posts_before_a_time(tmp_path):
 def test_the_reasoning_effort_is_sent_and_its_tokens_logged(dcfg, industries):
     body = judge.request_body(dcfg["judge"], "made up", industries)
     assert body["reasoning"] == {"effort": dcfg["judge"]["reasoning_effort"]}
-    line = judge.answer_line(
-        _account(),
-        {"state": "failed", "detail": "HTTP 500", "tokens": [2400, 900, 700]},
-        {"asked": 1, "usd": 0.0},
-    )
+    line = judge.answer_line(_account(), {"state": "failed", "detail": "HTTP 500",
+                                          "tokens": [2400, 900, 700]},
+                             {"asked": 1, "usd": 0.0})
     assert "2400 in (cache not reported), 900 out (700 reasoning)" in line
-    line = judge.answer_line(
-        _account(),
-        {"state": "failed", "detail": "HTTP 500", "tokens": [2400, 900, 700, 2000]},
-        {"asked": 1, "usd": 0.0},
-    )
+    line = judge.answer_line(_account(), {"state": "failed", "detail": "HTTP 500",
+                                          "tokens": [2400, 900, 700, 2000]},
+                             {"asked": 1, "usd": 0.0})
     assert "2400 in (2000 cached), 900 out (700 reasoning)" in line
 
 
-def test_the_prompt_cache_is_counted_and_a_missing_figure_is_not_zero(jd, industries, ledger):
+def test_the_prompt_cache_is_counted_and_a_missing_figure_is_not_zero(jd, industries,
+                                                                     ledger):
     import json
 
     args = json.dumps(_answer(industries))
 
     def body(details):
-        usage = {
-            "cost": 0.0001,
-            "prompt_tokens": 1000,
-            "completion_tokens": 10,
-            **({"prompt_tokens_details": details} if details is not None else {}),
-        }
-        return {
-            "model": jd["model"],
-            "usage": usage,
-            "choices": [
-                {"message": {"tool_calls": [{"function": {"name": judge.TOOL, "arguments": args}}]}}
-            ],
-        }
+        usage = {"cost": 0.0001, "prompt_tokens": 1000, "completion_tokens": 10,
+                 **({"prompt_tokens_details": details} if details is not None else {})}
+        return {"model": jd["model"], "usage": usage,
+                "choices": [{"message": {"tool_calls": [{"function": {
+                    "name": judge.TOOL, "arguments": args}}]}}]}
 
     replies = iter([body({"cached_tokens": 800}), body(None)])
     accounts = [_account(), {**_account(), "account_id": "did:plc:made-up-002"}]
     summary, results = judge.run_accounts(
-        _Conn(),
-        accounts,
-        jd,
-        industries,
-        run_id="r",
-        log=lambda *_: None,
+        _Conn(), accounts, jd, industries, run_id="r", log=lambda *_: None,
         post=lambda *a, **k: _Resp(200, next(replies)),
-        spend_today=lambda now: (0.0, 0, True),
-    )
+        spend_today=lambda now: (0.0, 0, True))
     assert results[("bluesky", "did:plc:made-up-001")]["tokens"][3] == 800
     assert results[("bluesky", "did:plc:made-up-002")]["tokens"][3] is None
-    assert summary["tokens"] == {"in": 2000, "cached": 800, "out": 20, "cache_unreported": 1}
+    assert summary["tokens"] == {"in": 2000, "cached": 800, "out": 20,
+                                 "cache_unreported": 1}
 
 
 def test_one_provider_is_asked_first_and_the_fetchs_bad_hosts_never(dcfg, industries):
@@ -1297,45 +1085,21 @@ def test_the_provider_that_answered_is_recorded(jd, industries, ledger):
     import json
 
     args = json.dumps(_answer(industries))
-    replies = iter(
-        [
-            {
-                "model": jd["model"],
-                "provider": "StreamLake",
-                "usage": {"cost": 0.0001, "prompt_tokens": 10, "completion_tokens": 1},
-                "choices": [
-                    {
-                        "message": {
-                            "tool_calls": [{"function": {"name": judge.TOOL, "arguments": args}}]
-                        }
-                    }
-                ],
-            },
-            {
-                "model": jd["model"],
-                "usage": {"cost": 0.0001, "prompt_tokens": 10, "completion_tokens": 1},
-                "choices": [
-                    {
-                        "message": {
-                            "tool_calls": [{"function": {"name": judge.TOOL, "arguments": args}}]
-                        }
-                    }
-                ],
-            },
-        ]
-    )
+    replies = iter([
+        {"model": jd["model"], "provider": "StreamLake",
+         "usage": {"cost": 0.0001, "prompt_tokens": 10, "completion_tokens": 1},
+         "choices": [{"message": {"tool_calls": [{"function": {
+             "name": judge.TOOL, "arguments": args}}]}}]},
+        {"model": jd["model"],
+         "usage": {"cost": 0.0001, "prompt_tokens": 10, "completion_tokens": 1},
+         "choices": [{"message": {"tool_calls": [{"function": {
+             "name": judge.TOOL, "arguments": args}}]}}]}])
     accounts = [_account(), {**_account(), "account_id": "did:plc:made-up-002"}]
     lines = []
     summary, results = judge.run_accounts(
-        _Conn(),
-        accounts,
-        jd,
-        industries,
-        run_id="r",
-        log=lines.append,
+        _Conn(), accounts, jd, industries, run_id="r", log=lines.append,
         post=lambda *a, **k: _Resp(200, next(replies)),
-        spend_today=lambda now: (0.0, 0, True),
-    )
+        spend_today=lambda now: (0.0, 0, True))
     assert results[("bluesky", "did:plc:made-up-001")]["provider"] == "StreamLake"
     assert results[("bluesky", "did:plc:made-up-002")]["provider"] is None
     assert summary["providers"] == {"StreamLake": 1, "not reported": 1}
@@ -1376,9 +1140,8 @@ def test_a_post_about_the_ai_business_names_no_industry(dcfg, cfg):
     assert disc.ai_business("Loading up on $MADE before earnings, AI demand is huge", dcfg)
     assert disc.ai_business("Hyperscaler capex on GPUs keeps rising", dcfg)
     # One such word alone is not enough; a price with a $ is not a cashtag.
-    assert not disc.ai_business(
-        "Our clinic's AI scribe saves each GP an hour; shares of the notes go to patients", dcfg
-    )
+    assert not disc.ai_business("Our clinic's AI scribe saves each GP an hour; shares "
+                                "of the notes go to patients", dcfg)
     assert not disc.ai_business("The AI tool costs $20 a month", dcfg)
     r = _Res(flags=["also_matches:finance"])
     assert disc.named_industries(r, "Bought more $MADE, AI is everywhere", dcfg, cfg) == []
@@ -1421,27 +1184,22 @@ def test_industry_posts_on_two_days_come_first_in_the_queue(dcfg):
     two["found"]["named_days"] = ["2026-12-01", "2026-12-05"]
     same_day = _row(3, named=2)
     same_day["found"]["named_days"] = ["2026-12-01"]
-    picked = disc.queue_order(
-        [one, two, same_day],
-        cap=3,
-        random_share=0.0,
-        rng=random.Random(1),
-        repeat_days=int(dcfg["lookup"]["repeat_days"]),
-    )
+    picked = disc.queue_order([one, two, same_day], cap=3, random_share=0.0,
+                              rng=random.Random(1),
+                              repeat_days=int(dcfg["lookup"]["repeat_days"]))
     assert [r["account_id"][-3:] for r in picked] == ["002", "001", "003"]
 
 
 def test_the_audience_before_the_lookup_uses_step_6s_floors(dcfg):
     au = dcfg["enough"]["audience"]["bluesky"]
     low_f, low_p = int(au["followers_under"]) - 1, int(au["posts_under"]) - 1
-    assert disc.audience_short("bluesky", {"followers": low_f, "posts_total": 999}, dcfg) == [
-        "few_followers"
-    ]
-    assert disc.audience_short("bluesky", {"followers": 999, "posts_total": low_p}, dcfg) == [
-        "few_posts"
-    ]
+    assert disc.audience_short("bluesky", {"followers": low_f, "posts_total": 999},
+                               dcfg) == ["few_followers"]
+    assert disc.audience_short("bluesky", {"followers": 999, "posts_total": low_p},
+                               dcfg) == ["few_posts"]
     # Unknown counts fire nothing (rule 6).
-    assert disc.audience_short("bluesky", {"followers": None, "posts_total": None}, dcfg) == []
+    assert disc.audience_short("bluesky", {"followers": None, "posts_total": None},
+                               dcfg) == []
     assert disc.audience_short("bluesky", None, dcfg) == []
 
 
@@ -1454,11 +1212,8 @@ def test_x_pacing_waits_between_requests_and_after_a_429(dcfg, monkeypatch):
     request that met HTTP 429 (each attempt is charged). Off (0) until the run sets it."""
     from types import SimpleNamespace
 
-    monkeypatch.setattr(
-        disc,
-        "_X_PACE",
-        {**disc._X_PACE, "last": 0.0, "until": 0.0, "waited": 0.0, "rate_limited": 0},
-    )
+    monkeypatch.setattr(disc, "_X_PACE", {**disc._X_PACE, "last": 0.0, "until": 0.0,
+                                          "waited": 0.0, "rate_limited": 0})
     clock = [1000.0]
     monkeypatch.setattr(disc.time, "monotonic", lambda: clock[0])
     slept = []
@@ -1474,7 +1229,8 @@ def test_x_pacing_waits_between_requests_and_after_a_429(dcfg, monkeypatch):
     disc.x_pace_after(SimpleNamespace(failures=[], recovered_failures=[]))
     disc.x_pace_wait(sleep)
     assert slept == [gap]
-    disc.x_pace_after(SimpleNamespace(failures=["HTTP 429", "HTTP 429"], recovered_failures=[]))
+    disc.x_pace_after(SimpleNamespace(failures=["HTTP 429", "HTTP 429"],
+                                      recovered_failures=[]))
     disc.x_pace_wait(sleep)
     assert slept[-1] == cool and disc._X_PACE["rate_limited"] == 1
 
