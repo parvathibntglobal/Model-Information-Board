@@ -30,11 +30,11 @@ THE STEPS (contract/account_discovery.yaml; collect/industry_ai/discovery.py):
   1 search  2 known and junk accounts  3 the lookup queue  4 lookups
   5 account junk  6 enough to read  7 the account model  8 a person (the page)
 
-LOCAL DATABASE ONLY for now (Parvathi, 2026-12-16): with no DATABASE_URL set, a run
-uses this machine's database (`LOCAL_DSN`, the one `run-backend.py --local` uses) and
-says so; a DATABASE_URL that is not this machine is refused. The shared database gets
-the migration, and a copy of the kept accounts, after the branch is merged; that copy
-is its own change. No post is stored: posts are read in memory, and only accounts,
+A RUN BY HAND WRITES THIS MACHINE'S DATABASE ONLY (Parvathi, 2026-12-16): with no
+DATABASE_URL set, a run uses this machine's database (`LOCAL_DSN`, the one
+`run-backend.py --local` uses) and says so; a DATABASE_URL that is not this machine
+is refused. Only the weekly run (`--scheduled`, below) writes the shared database,
+migrated 2026-12-25 (#854). No post is stored: posts are read in memory, and only accounts,
 counts, labels and (for an account the model rated) the openings of at most three
 listed posts are written. The stored backlog is never read.
 
@@ -42,6 +42,12 @@ RUN BY HAND. It refuses to start while a nightly run that shares the RapidAPI ke
 going (`WAITS_FOR`), and it holds X to `search.x_daily_requests` a day over every
 run recorded that day. Every request it makes is on the record: a dry run and a run
 that failed both leave a row in `iai_discovery_run` with the requests they made.
+
+THE WEEKLY RUN (`--scheduled`, .github/workflows/account-discovery.yml, Parvathi
+2026-12-25) writes the SHARED database from GitHub's runner. Its console is a public
+log: counts only (`RunLog.say_item`), no database address, a database error by its
+type only. Its two files below are on the runner and are lost when the job ends; the
+run row in the shared database keeps the summary.
 
 THE LOG. Each run writes two files on this machine, both outside git (`logs/` and
 `var/` are ignored), and names them in its first lines:
@@ -59,6 +65,7 @@ the counts). A dry run and a failed run are logged and recorded the same way.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import os
@@ -76,9 +83,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from collect.config import settings  # noqa: E402
+from collect.db import KEEPALIVE_PARAMS  # noqa: E402
 from collect.industry_ai import community_discovery as cd  # noqa: E402
 from collect.industry_ai import config as iai_config  # noqa: E402
 from collect.industry_ai import discovery as disc  # noqa: E402
+from scripts.community_branch import idle  # noqa: E402,F401 - used by main()
 
 #: Where each run's JSON lines go, beside the model fetch's var/fetch/.
 EVENTS_DIR = ROOT / "var" / "discovery"
@@ -109,9 +118,16 @@ class RunLog:
     event file (var/discovery/<run_id>.jsonl). A character the console cannot encode
     is escaped, never fatal."""
 
-    def __init__(self, run_id: str | None):
+    def __init__(self, run_id: str | None, *, private: bool = False,
+                 scrub: tuple[str, ...] = ()):
         self.run_id = run_id
         self.text = self.events = None
+        # A SCHEDULED RUN'S CONSOLE IS PUBLIC (a public repository's Action log, #861
+        # review): `say_item` lines - one account or community each, with its handle,
+        # its labels and code's rating - go to the log file only, and every line is
+        # scrubbed of the database address (`scrub`) before it is printed or written.
+        self.private = private
+        self.scrub = tuple(s for s in scrub if s)
         if run_id:
             from logging_setup import logs_dir
 
@@ -123,21 +139,66 @@ class RunLog:
             self.text = self.text_path.open("a", encoding="utf-8")
             self.events = self.events_path.open("a", encoding="utf-8")
 
+    def _clean(self, line: str) -> str:
+        for s in self.scrub:
+            line = line.replace(s, "<the shared database>")
+        return line
+
+    def say_item(self, line: str = "") -> None:
+        """One account's or community's line: in a scheduled run, the log file only."""
+        if self.private:
+            self._file(self._clean(line))
+        else:
+            self.say(line)
+
+    def _file(self, line: str) -> None:
+        if self.text:
+            self.text.write(f"{datetime.now(UTC):%H:%M:%S} {line}\n")
+            self.text.flush()
+
     def say(self, line: str = "") -> None:
+        line = self._clean(line)
         try:
             print(line, flush=True)
         except UnicodeEncodeError:
             enc = sys.stdout.encoding or "ascii"
             print(line.encode(enc, "backslashreplace").decode(enc), flush=True)
-        if self.text:
-            self.text.write(f"{datetime.now(UTC):%H:%M:%S} {line}\n")
-            self.text.flush()
+        self._file(line)
 
     def event(self, kind: str, **data) -> None:
         if self.events:
             self.events.write(disc.as_json({"at": datetime.now(UTC), "event": kind, **data})
                               + "\n")
             self.events.flush()
+
+    def capture_logging(self) -> None:
+        """EVERY LIBRARY WARNING TO THE LOG FILE, NONE TO THE PUBLIC LOG (#861 review):
+        Python's `logging` bypasses `say`, and with no handler it prints WARNING and
+        above to stderr - the Action's log. The spend mirror's warning carries the
+        database connection's error (host and address), and the Reddit adapter's
+        names the subreddit. In a scheduled run the root logger writes, scrubbed, to
+        this run's log file only."""
+        import logging
+
+        run_log = self
+
+        class _ToFile(logging.Handler):
+            def emit(self, record):
+                # A log line must never end a run.
+                with contextlib.suppress(Exception):
+                    run_log._file(run_log._clean(
+                        f"[{record.levelname} {record.name}] {record.getMessage()}"))
+
+        root = logging.getLogger()
+        for h in list(root.handlers):
+            root.removeHandler(h)
+        root.addHandler(_ToFile())
+        root.setLevel(logging.WARNING)
+        for name in list(logging.root.manager.loggerDict):
+            lg = logging.getLogger(name)
+            for h in list(lg.handlers):
+                lg.removeHandler(h)
+            lg.propagate = True
 
     def close(self) -> None:
         for f in (self.text, self.events):
@@ -243,18 +304,74 @@ def say_plan(dcfg: dict, cfg, platforms: tuple[str, ...], say) -> None:
 # ── the database: LOCAL ONLY ─────────────────────────────────────────────────────────
 
 
-def local_dsn() -> str:
+def _address_parts(dsn: str) -> tuple[str, ...]:
+    """The pieces of a database address a log line must never show: the whole
+    address, and its host and host:port (#861 review, 2)."""
+    from urllib.parse import urlparse
+
+    u = urlparse(dsn)
+    parts = [dsn]
+    if u.hostname:
+        parts += [f"{u.hostname}:{u.port}" if u.port else u.hostname, u.hostname]
+    return tuple(parts)
+
+
+def done_this_week(conn, platforms: tuple[str, ...], now: datetime) -> str | None:
+    """THE RUN OF THIS PART THAT ALREADY FINISHED THIS WEEK (since Sunday 00:00 UTC),
+    or None (#861 review, 5): the workflow has three Sunday slots, because GitHub starts
+    scheduled runs late and a slot can meet another RapidAPI run and refuse; the first
+    to finish does the week's run and the later slots stand down. A dry, failed or
+    refused run does not count, so the next slot tries again; nor does a finished run
+    whose searches STOPPED on a platform (`counts.search.stopped`: skipped, or provider
+    failures in a row), which found little or nothing there (#861 review). Its status
+    stays `finished`, which `last_answered` reads."""
+    start = (now - timedelta(days=(now.weekday() + 1) % 7)).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    row = conn.execute(
+        "SELECT id FROM iai_discovery_run WHERE status = 'finished' AND mode = 'run' "
+        "AND started_at >= %s AND detail->'platforms' @> %s::jsonb "
+        "AND coalesce(counts->'search'->'stopped', '{}'::jsonb) IN ('{}'::jsonb, "
+        "'[]'::jsonb, 'null'::jsonb) "
+        "ORDER BY started_at DESC LIMIT 1", (start, json.dumps(list(platforms)))).fetchone()
+    conn.commit()
+    return row[0] if row else None
+
+
+def scheduled_refusal(env=os.environ) -> str | None:
+    """WHY `--scheduled` IS REFUSED HERE, or None (Parvathi, 2026-12-25): the weekly
+    run writes the SHARED database, and only the weekly workflow may do that - on
+    GitHub's runner (`GITHUB_ACTIONS=true`), under `ENVIRONMENT=staging`, which is
+    what lets `judge.writeguard` pass a remote database. A run from a laptop stays
+    on the local database, whatever its environment says."""
+    if env.get("GITHUB_ACTIONS") != "true":
+        return "--scheduled runs only in the weekly GitHub workflow"
+    if env.get("ENVIRONMENT") != "staging":
+        return "--scheduled needs ENVIRONMENT=staging"
+    if not (env.get("DATABASE_URL") or "").strip():
+        return "--scheduled needs DATABASE_URL (the shared database): not set"
+    return None
+
+
+def local_dsn(*, scheduled: bool = False) -> str:
     from judge.writeguard import check as writeguard_check
     from judge.writeguard import is_local
 
+    if scheduled:
+        why = scheduled_refusal()
+        if why:
+            raise SystemExit(f"refusing: {why}. Nothing was requested.")
+        dsn = os.environ["DATABASE_URL"].strip()
+        writeguard_check(dsn, command="run_account_discovery --scheduled")
+        return dsn
     dsn = (os.environ.get("DATABASE_URL") or settings().database_url or "").strip()
     if not dsn:
         # settings() has read .env by now. LOCAL_DATABASE_URL there is this machine's
         # cluster where it is not on 5433 (as run-backend.py --local reads it).
         dsn = os.environ.get("LOCAL_DATABASE_URL", "").strip() or LOCAL_DSN
     if not is_local(dsn):
-        raise SystemExit("refusing: DATABASE_URL is not this machine. Account discovery "
-                         "runs on the local database only for now. Nothing was requested.")
+        raise SystemExit("refusing: DATABASE_URL is not this machine. A run by hand "
+                         "writes the local database only; the shared one is written by "
+                         "the weekly workflow (--scheduled). Nothing was requested.")
     writeguard_check(dsn, command="run_account_discovery")
     # The spend ledger and the registry read DATABASE_URL themselves: they must see
     # the same local database, never another one.
@@ -784,6 +901,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--platforms", nargs="+", choices=(*disc.PLATFORMS, "reddit"),
                     help="default: x and bluesky. reddit runs the community branch "
                          "(subreddits, not accounts; no model call)")
+    ap.add_argument("--scheduled", action="store_true",
+                    help="the weekly GitHub workflow's run: writes the SHARED database "
+                         "(DATABASE_URL); refused anywhere else (scheduled_refusal)")
+    ap.add_argument("--skip-if-done-this-week", action="store_true",
+                    help="with --scheduled: stand down when this part already finished "
+                         "a run this week (the workflow's later Sunday slots)")
     ap.add_argument("--no-model", action="store_true",
                     help="skip the account model this run (no OpenRouter call); X's "
                          "metered lookups are then not made either")
@@ -813,6 +936,13 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--ai-experts-from-set-asides takes only --archive")
     if args.accounts and (args.plan or args.dry_run):
         ap.error("--accounts runs the lookups and the model; not with --plan or --dry-run")
+    if args.scheduled and (args.plan or args.archive or args.accounts or args.communities
+                           or args.read_found_by or args.ai_experts_from_set_asides):
+        ap.error("--scheduled is the weekly search run: not with --plan, --archive, "
+                 "--accounts, --communities, --read-found-by or "
+                 "--ai-experts-from-set-asides")
+    if args.skip_if_done_this_week and not args.scheduled:
+        ap.error("--skip-if-done-this-week is for the weekly run (--scheduled) only")
     if args.archive and args.plan:
         ap.error("--archive reads the kept posts; --plan reads nothing")
     if args.communities and (args.platforms != ["reddit"] or args.plan or args.dry_run
@@ -865,10 +995,13 @@ def main(argv: list[str] | None = None) -> int:
     from judge.writeguard import describe
     from scripts.run_industry_ai import _bot_check, _registry_names
 
-    dsn = local_dsn()
+    dsn = local_dsn(scheduled=args.scheduled)
     run_id = f"disc-{datetime.now(UTC):%Y%m%dT%H%M%S}-{uuid.uuid4().hex[:6]}"
-    log = RunLog(run_id)
-    say = log.say
+    log = RunLog(run_id, private=args.scheduled,
+                 scrub=_address_parts(dsn) if args.scheduled else ())
+    say, say_item = log.say, log.say_item
+    if args.scheduled:
+        log.capture_logging()
     now = datetime.now(UTC)
     t0 = time.monotonic()
     machine = discovery_view.machine_id()
@@ -880,13 +1013,26 @@ def main(argv: list[str] | None = None) -> int:
     say(f"Account discovery | run {run_id} | pipeline {dcfg['pipeline_version']} | {what}"
         + (" | KEPT POSTS (archive)" if args.archive else ""))
     say(f"  log {log.text_path} | events {log.events_path}")
-    say(f"  database: {describe(dsn)} (this machine)")
+    if args.scheduled:
+        say("  database: the shared database (the weekly run). One account's or "
+            "community's line goes to the runner's log file only, never this public "
+            "log: counts only here.")
+    else:
+        say(f"  database: {describe(dsn)} (this machine)")
     log.event("run_start", run_id=run_id, mode=run_mode, platforms=list(asked),
               pipeline_version=dcfg["pipeline_version"])
 
     try:
-        conn = psycopg.connect(dsn, connect_timeout=20)
-    except Exception:
+        # KEEPALIVES, as run_industry_ai.py opens its connection: a run sits on one
+        # connection for an hour and more, most of it waiting on the network.
+        conn = psycopg.connect(dsn, connect_timeout=20, **KEEPALIVE_PARAMS)
+    except Exception as e:
+        if args.scheduled:
+            # psycopg's own message names the host (#861 review): its type only.
+            say(f"could not connect to the shared database ({type(e).__name__}). "
+                "Nothing was requested.")
+            log.close()
+            raise SystemExit(1) from None
         say("could not connect to the local database. Nothing was requested.")
         log.close()
         raise
@@ -921,6 +1067,12 @@ def main(argv: list[str] | None = None) -> int:
             raise SystemExit("table iai_community missing: apply migration "
                              "20261216T1100_iai_account_discovery.sql to this database. "
                              "Nothing was requested.")
+        if args.skip_if_done_this_week:
+            done = done_this_week(conn, asked, now)
+            if done:
+                say(f"  this part already finished a run this week ({done}): this slot "
+                    "stands down. Nothing was requested.")
+                return 0
         if "x" in platforms and args.archive and args.dry_run:
             say("  kept-posts dry run: no X request, so no wait for a nightly run")
         elif "x" in platforms or communities:
@@ -963,23 +1115,30 @@ def main(argv: list[str] | None = None) -> int:
                 community_branch.run(conn, ccfg, cfg, run_id=run_id, rows=rows,
                                      contract=contract, store=store,
                                      client_factory=build_client, now=now, is_bot=is_bot,
-                                     say=say, log=log, share=counts["communities"],
+                                     say=say, say_item=say_item, log=log,
+                                     share=counts["communities"],
                                      named=args.communities,
                                      read_found_by=args.read_found_by)
             except Exception as e:  # noqa: BLE001 - the account branch still runs
                 conn.rollback()
                 counts["communities"]["error"] = f"{type(e).__name__}: {str(e)[:300]}"
-                say(f"\nReddit communities FAILED: {type(e).__name__}: {str(e)[:300]}")
+                # As the outer handler: a database error by its type only in a
+                # scheduled run, and the traceback to the log file only (#861 review).
+                public_err = (type(e).__name__
+                              if args.scheduled and isinstance(e, psycopg.Error)
+                              else f"{type(e).__name__}: {str(e)[:300]}")
+                say(f"\nReddit communities FAILED: {public_err}")
                 for line in traceback.format_exc().splitlines():
-                    say(f"  {line}")
+                    say_item(f"  {line}")
             if not platforms:
                 counts["seconds"] = round(time.monotonic() - t0)
                 status = ("failed" if {"error", "failed"} & set(counts["communities"])
                           else "finished")
                 _finish(conn, run_id, status, requests, queries, counts, None)
                 log.event("run_end", status=status, counts=counts)
-                say(f"Done in {counts['seconds']} s. Communities are in the local "
-                    "iai_community table.")
+                say(f"Done in {counts['seconds']} s. Communities are in the "
+                    f"{'shared' if args.scheduled else 'local'} database's iai_community "
+                    "table.")
                 return 0 if status == "finished" else 1
 
         read_by = (archive_read_by(conn, dcfg["pipeline_version"], platforms)
@@ -1013,6 +1172,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 say("\n1  Searches")
                 last_ok = last_answered(conn, dcfg["pipeline_version"])
+                idle(conn)
                 found = disc.search(dcfg, cfg, platforms=platforms, rows=rows,
                                     contract=contract, store=store,
                                     client_factory=build_client, now=now, last_ok=last_ok,
@@ -1242,9 +1402,10 @@ def main(argv: list[str] | None = None) -> int:
         log.event("step", step="queue", **counts["queue"])
 
         say("\n4  Lookups")
+        idle(conn)
         looked = disc.lookup(picked, dcfg, cfg, rows=rows, contract=contract, store=store,
                              client_factory=build_client, now=now, out=h,
-                             caps=caps["lookup"], log=say)
+                             caps=caps["lookup"], log=say, log_item=say_item)
         requests, queries = h.requests, h.queries
         for q in h.queries:
             if q.key.startswith(disc.LOOKUP_KEY):
@@ -1296,7 +1457,7 @@ def main(argv: list[str] | None = None) -> int:
             if junk_why5:
                 set_aside(conn, run_id, "junk", who, handle=handle, reasons=junk_why5,
                           counts=c, final=True, recheck_after=None)
-                say(f"  {who[0]} {handle or who[1]}: junk ({', '.join(junk_why5)})")
+                say_item(f"  {who[0]} {handle or who[1]}: junk ({', '.join(junk_why5)})")
                 log.event("set_aside", step="junk", account=who, handle=handle,
                           reasons=junk_why5, final=True)
                 steps["junk"] += 1
@@ -1309,16 +1470,16 @@ def main(argv: list[str] | None = None) -> int:
                             if tuple(short) == disc.AI_EXPERT_FROM else None)
             if expert_short == []:
                 to_ai_experts(conn, who)
-                say(f"  {who[0]} {handle or who[1]}: AI EXPERT (picked by code, no model "
+                say_item(f"  {who[0]} {handle or who[1]}: AI EXPERT (picked by code, no model "
                     f"call) | {_glance(c)}")
-                say(f"    {found_by(conn, who)}")
+                say_item(f"    {found_by(conn, who)}")
                 log.event("ai_expert", account=who, handle=handle, source="lookup")
                 steps["ai_experts"] += 1
                 continue
             if short:
                 set_aside(conn, run_id, "enough", who, handle=handle, reasons=short,
                           counts=c, final=False, recheck_after=recheck)
-                say(f"  {who[0]} {handle or who[1]}: not enough ({', '.join(short)}) | "
+                say_item(f"  {who[0]} {handle or who[1]}: not enough ({', '.join(short)}) | "
                     f"{_glance(c)}")
                 log.event("set_aside", step="enough", account=who, handle=handle,
                           reasons=short, final=False)
@@ -1326,7 +1487,7 @@ def main(argv: list[str] | None = None) -> int:
                 why6.update(short)
                 continue
             steps["to_the_model"] += 1
-            say(f"  {who[0]} {handle or who[1]}: TO THE MODEL | {_glance(c)}")
+            say_item(f"  {who[0]} {handle or who[1]}: TO THE MODEL | {_glance(c)}")
             to_model.append({
                 "platform": who[0], "account_id": who[1], "handle": handle,
                 "guessed": r["guessed"], "facts": c["facts"], "labels": labels,
@@ -1358,7 +1519,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             industries = list(dcfg["search"]["domains"])
             summary, answers = judge.run_accounts(conn, to_model, jd, industries,
-                                                  run_id=run_id, log=say)
+                                                  run_id=run_id, log=say, log_item=say_item)
             kept = low = 0
             by_pick = Counter()
             for a in to_model:
@@ -1401,7 +1562,8 @@ def main(argv: list[str] | None = None) -> int:
                     # A named re-run can lift an account out of a set-aside.
                     conn.execute("DELETE FROM iai_set_aside WHERE platform = %s AND "
                                  "account_id = %s AND NOT final", who)
-                    say(f"    TO REVIEW {who[0]} {a['handle'] or who[1]} | {found_by(conn, who)}")
+                    say_item(f"    TO REVIEW {who[0]} {a['handle'] or who[1]} | "
+                             f"{found_by(conn, who)}")
                 else:
                     low += 1
                     # A named re-run is a check of the checks: never final.
@@ -1472,7 +1634,12 @@ def main(argv: list[str] | None = None) -> int:
     except BaseException as e:
         # A RUN THAT FAILED STILL RECORDS WHAT IT REQUESTED: its requests count
         # towards the day's X cap, and its searches move no window.
-        say(f"\nFAILED: {type(e).__name__}: {str(e)[:300]}")
+        # A SCHEDULED RUN'S CONSOLE IS PUBLIC: a database error's message can name
+        # the server (#861 review, 2), so it is printed by its type only there, and the
+        # traceback goes to the runner's log file only.
+        public_err = (type(e).__name__ if args.scheduled and isinstance(e, psycopg.Error)
+                      else f"{type(e).__name__}: {str(e)[:300]}")
+        say(f"\nFAILED: {public_err}")
         counts["seconds"] = round(time.monotonic() - t0)
         say_closing(say, status="failed", run_id=run_id, platforms=platforms,
                     requests=requests, counts=counts, quota=None,
@@ -1480,7 +1647,7 @@ def main(argv: list[str] | None = None) -> int:
         if not isinstance(e, SystemExit):
             # The traceback goes to the log file: the terminal may be gone by then.
             for line in traceback.format_exc().splitlines():
-                say(f"  {line}")
+                say_item(f"  {line}")
         log.event("run_end", status="failed", error=f"{type(e).__name__}: {str(e)[:300]}",
                   requests=dict(requests))
         if started:
@@ -1490,6 +1657,9 @@ def main(argv: list[str] | None = None) -> int:
                 _finish(conn, run_id, "failed", requests, queries, counts, None)
             except Exception as e2:  # noqa: BLE001 - the first error is the one to raise
                 say(f"  the run row could not be written: {type(e2).__name__}")
+        if args.scheduled and not isinstance(e, SystemExit):
+            # Python would print the error and its traceback to the public log.
+            raise SystemExit(1) from None
         raise
     finally:
         # SPEND ROWS A SLOW CONNECTION LEFT BEHIND go to the shared table once more
@@ -1499,8 +1669,10 @@ def main(argv: list[str] | None = None) -> int:
 
         m = discovery_judge.flush_spend()
         if m.status != spend_ledger.MIRROR_NOTHING_TO_SEND:
+            # The reason is the connection's error, which names the server and its
+            # address (#861 review): the status only in a scheduled run.
             say(f"Spend rows sent at the end: {m.written} of {m.sent} ({m.status}"
-                + (f": {m.reason}" if m.reason else "") + ")"
+                + (f": {m.reason}" if m.reason and not args.scheduled else "") + ")"
                 + ("; the rest wait in this machine's file for "
                    "scripts/backfill_telemetry.py --apply" if m.written < m.sent else ""))
         conn.close()

@@ -1528,7 +1528,7 @@ def archive_x_posts(items: dict, dcfg: dict) -> list[str]:
 
 def lookup(picked: dict[str, list[dict]], dcfg: dict, cfg: Config, *, rows, contract, store,
            client_factory, now: datetime, out, caps: dict[str, int],
-           log=print) -> dict[tuple[str, str], dict]:
+           log=print, log_item=None) -> dict[tuple[str, str], dict]:
     """Each picked account's OWN recent posts (`lookup.lookback_days`) by its permanent
     id: X two timeline pages by user id; Bluesky the author feed by DID. Returns
     (platform, id) -> {status, items, detail, truncated, profile, created_at,
@@ -1596,7 +1596,7 @@ def lookup(picked: dict[str, list[dict]], dcfg: dict, cfg: Config, *, rows, cont
                     "created_at": a.get("created_at"),
                     "handle": a.get("handle"),
                 }
-                log(f"  lookup {platform} {r.get('handle') or r['account_id']}: "
+                (log_item or log)(f"  lookup {platform} {r.get('handle') or r['account_id']}: "
                     f"{'ok' if ok else stat.status} | posts read {len(own)} | requests "
                     f"{out.requests.get(arm, 0) - req_l} | {time.monotonic() - t_l:.1f} s"
                     + ("" if ok else f" | {stat.detail[:100]}"))

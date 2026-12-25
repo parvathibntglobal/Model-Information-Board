@@ -1,0 +1,159 @@
+# Account discovery, weekly, as a GitHub Action (Parvathi, 2026-12-25; follow-up to #854).
+#
+# Two runs of scripts/run_account_discovery.py, one after the other:
+#   1. accounts  --platforms x bluesky  (keyword searches, lookups, the account model)
+#   2. communities --platforms reddit   (community search, listings, grades; no model)
+# Each writes the SHARED database's discovery tables (migrated 2026-12-25, #854), which
+# is what the deployed Admin -> Discovered accounts page reads. `--scheduled` is what
+# lets the script write there, and it refuses outside GitHub's runner or without
+# ENVIRONMENT=staging (scheduled_refusal), so a run by hand from a laptop still writes
+# the local database only.
+#
+# OFF UNTIL A PERSON'S SWITCH. The schedule does nothing unless the repository variable
+# ACCOUNT_DISCOVERY_SCHEDULE_ENABLED is `1`. Set it only after the team has answered the
+# budget questions on this PR and one manual run (Actions > Account discovery > Run
+# workflow) has been read by a person. A manual run always runs.
+#
+# WHAT IT SPENDS, under the contracts' own caps (contract/account_discovery.yaml,
+# contract/community_discovery.yaml) and never more than a run by hand would:
+#   - X searches and lookups on the RapidAPI key, inside x_daily_requests, counted over
+#     every run recorded that day on the shared database;
+#   - Bluesky: free;
+#   - the account model on OpenRouter, under judge.daily_budget_usd, read from the
+#     shared spend_ledger (every machine's rows);
+#   - Reddit searches and listings on the RapidAPI key, inside reddit_daily_requests.
+#
+# IT WAITS FOR NO ONE, IT REFUSES. X and Reddit share the RapidAPI key with the nightly
+# fetches, AI Watch and the coding lane, so the run refuses to start while one of them
+# is going (nightly_wait, asked through GitHub's API with this job's token) and says so.
+# The wait is one-way: those workflows do not check for this one, so one of them can
+# start while this run is going. A week every slot refused is in the log and can be run
+# by hand.
+#
+# THE LOGS ARE PUBLIC (a public repository). With --scheduled the run prints counts and
+# search queries only: no account or community by name (each one's line goes to the
+# runner's log file, lost when the job ends), no database address, a database error by
+# its type only, no key and no machine name. Nothing is uploaded as an artifact
+# (Anooj, #861 review). The shared database keeps the run's row and every account.
+#
+# SET BEFORE THE SCHEDULE (repository settings - names only here):
+#   secrets    STAGING_DATABASE_URL, RAPIDAPI_KEY, X_RAPIDAPI_KEY, OPENROUTER_API_KEY
+#              (all exist, used by the other lanes)
+#   variables  USER_AGENT, REDDIT_PROVIDER, SCRAPER_PROVIDER (exist),
+#              ACCOUNT_DISCOVERY_SCHEDULE_ENABLED=1 - last.
+
+name: Account discovery
+
+on:
+  schedule:
+    # THREE SUNDAY SLOTS (#861 review, 5): 05:00, 10:00 and 20:00 UTC (10:30, 15:30 and
+    # 01:30 IST). GitHub starts scheduled runs late, and on 11-24 Dec a run sharing the
+    # RapidAPI key was going at 05:00-06:00 on 1 of 14 days, at 10:00 on 3, and 11:00
+    # to 16:00 on 7 or 8 (Anooj's count). A slot refuses while one is going; a later
+    # slot stands down once this week's part has finished (--skip-if-done-this-week).
+    - cron: "0 5 * * 0"
+    - cron: "0 10 * * 0"
+    - cron: "0 20 * * 0"
+  workflow_dispatch:
+    inputs:
+      part:
+        description: "both (default), accounts or communities"
+        required: false
+        default: "both"
+      dry_run:
+        description: "Accounts: searches and the step 1-2 counts only (X quota IS spent)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  actions: read     # nightly_wait asks whether another RapidAPI run is going
+
+concurrency:
+  group: account-discovery
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    # Measured on one laptop's runs of 21-24 Dec 2026: the one X account run took 59
+    # minutes, the 14 finished Reddit community runs 0 to 16. X and Bluesky together
+    # have not been run in one go, so this is a margin, not an estimate.
+    timeout-minutes: 180
+    env:
+      ENVIRONMENT: staging
+      DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      # The spend cap's shared address (judge/industry_ai/discovery_judge.py
+      # SHARED_SPEND_DSN_ENV): the same database here, so the cap reads every
+      # machine's rows and the log says so.
+      RAILWAY_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      USER_AGENT: ${{ vars.USER_AGENT }}
+      RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+      X_RAPIDAPI_KEY: ${{ secrets.X_RAPIDAPI_KEY }}
+      REDDIT_PROVIDER: ${{ vars.REDDIT_PROVIDER }}
+      SCRAPER_PROVIDER: ${{ vars.SCRAPER_PROVIDER }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      ACCOUNT_DISCOVERY_SCHEDULE_ENABLED: ${{ vars.ACCOUNT_DISCOVERY_SCHEDULE_ENABLED }}
+      PART: ${{ inputs.part }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Is this run switched on and configured?
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$ACCOUNT_DISCOVERY_SCHEDULE_ENABLED" != "1" ]; then
+            echo "::notice::ACCOUNT_DISCOVERY_SCHEDULE_ENABLED is not 1 - nothing searched. This is the switch, not a failure."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          part="${PART:-both}"
+          case "$part" in both|accounts|communities) ;; *)
+            echo "::error::part must be both, accounts or communities, got: $part"; exit 1;;
+          esac
+          # Reddit has no dry run: a dry run of the communities alone would be a real
+          # one, written to the shared database (#861 review, 3).
+          if [ "$part" = "communities" ] && [ "$DRY_RUN" = "true" ]; then
+            echo "::error::the community run has no dry run; untick dry_run or choose accounts"
+            exit 1
+          fi
+          weekly=""
+          [ "${{ github.event_name }}" = "schedule" ] && weekly="--skip-if-done-this-week"
+          echo "weekly=$weekly" >> "$GITHUB_OUTPUT"
+          missing=""
+          for v in DATABASE_URL USER_AGENT RAPIDAPI_KEY OPENROUTER_API_KEY; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::account discovery not configured (not set):$missing"
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "part=$part" >> "$GITHUB_OUTPUT"
+
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@v5
+
+      - if: steps.gate.outputs.enabled == 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - if: steps.gate.outputs.enabled == 'true'
+        run: pip install -e .
+
+      - name: Accounts (X and Bluesky)
+        id: accounts
+        if: steps.gate.outputs.enabled == 'true' && steps.gate.outputs.part != 'communities'
+        run: |
+          extra=""
+          [ "$DRY_RUN" = "true" ] && extra="--dry-run"
+          python scripts/run_account_discovery.py --scheduled --platforms x bluesky $extra ${{ steps.gate.outputs.weekly }}
+
+      - name: Communities (Reddit)
+        # Runs even when the accounts run failed (the two write different tables), but
+        # not after a cancel (#861 review, 4), and not in an accounts dry run.
+        if: ${{ !cancelled() && steps.gate.outputs.enabled == 'true' && steps.gate.outputs.part != 'accounts' && inputs.dry_run != true }}
+        run: python scripts/run_account_discovery.py --scheduled --platforms reddit ${{ steps.gate.outputs.weekly }}

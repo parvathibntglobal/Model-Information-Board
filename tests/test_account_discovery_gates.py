@@ -1245,3 +1245,146 @@ def test_the_contract_refuses_a_negative_x_pace(cfg, tmp_path):
         bad.write_text(yaml.safe_dump(raw), encoding="utf-8")
         with pytest.raises(disc.DiscoveryConfigError, match=key):
             disc.load(cfg, bad)
+
+
+@pytest.mark.parametrize(
+    ("env", "why"),
+    [
+        ({}, "only in the weekly GitHub workflow"),
+        ({"GITHUB_ACTIONS": "true"}, "ENVIRONMENT=staging"),
+        ({"GITHUB_ACTIONS": "true", "ENVIRONMENT": "development"}, "ENVIRONMENT=staging"),
+        ({"GITHUB_ACTIONS": "true", "ENVIRONMENT": "staging"}, "DATABASE_URL"),
+    ],
+)
+def test_a_scheduled_run_is_refused_outside_the_weekly_workflow(env, why):
+    # The weekly run alone writes the shared database (Parvathi, 2026-12-25).
+    from scripts.run_account_discovery import scheduled_refusal
+
+    assert why in scheduled_refusal(env)
+
+
+def test_a_scheduled_run_in_the_weekly_workflow_is_allowed():
+    from scripts.run_account_discovery import scheduled_refusal
+
+    env = {"GITHUB_ACTIONS": "true", "ENVIRONMENT": "staging", "DATABASE_URL": "postgres://x"}
+    assert scheduled_refusal(env) is None
+
+
+@pytest.mark.parametrize(
+    "extra", [["--plan"], ["--archive"], ["--accounts", "x:a"], ["--read-found-by", "r1"]]
+)
+def test_scheduled_is_the_search_run_only(extra):
+    from scripts.run_account_discovery import main
+
+    with pytest.raises(SystemExit) as e:
+        main(["--scheduled", *extra])
+    assert e.value.code == 2
+
+
+def test_the_weekly_workflow_is_off_until_its_switch_and_writes_with_scheduled():
+    from pathlib import Path
+
+    wf = (Path(__file__).parents[1] / ".github/workflows/account-discovery.yml").read_text(
+        encoding="utf-8"
+    )
+    assert 'ACCOUNT_DISCOVERY_SCHEDULE_ENABLED" != "1"' in wf
+    assert "ENVIRONMENT: staging" in wf
+    runs = [ln for ln in wf.splitlines() if "run_account_discovery.py" in ln and "python" in ln]
+    assert runs and all("--scheduled" in ln for ln in runs)
+
+
+def test_no_transaction_is_open_when_the_searches_and_lookups_start():
+    # #861 review, 1: the shared DB ends a session idle in a transaction after 15
+    # minutes, and the X searches and lookups take longer. Every call of disc.search and
+    # disc.lookup in the run is the line after `idle(conn)`.
+    import inspect
+
+    from scripts import run_account_discovery as rad
+
+    lines = [ln.strip() for ln in inspect.getsource(rad.main).splitlines()]
+    calls = [i for i, ln in enumerate(lines) if "disc.search(" in ln or "disc.lookup(" in ln]
+    assert len(calls) == 2
+    for i in calls:
+        assert lines[i - 1] == "idle(conn)", lines[i - 1]
+
+
+def test_a_scheduled_runs_console_names_no_account_and_no_database(capsys):
+    # #861 review, 2: the Action's log is public.
+    from scripts.run_account_discovery import RunLog, _address_parts
+
+    dsn = "postgresql://u:pw@db.example.net:6543/board"
+    log = RunLog(None, private=True, scrub=_address_parts(dsn))
+    log.say_item("  x someone: TO THE MODEL | rated 4")
+    log.say("FAILED: could not reach db.example.net:6543 or db.example.net")
+    out = capsys.readouterr().out
+    assert "someone" not in out and "rated" not in out
+    assert "db.example.net" not in out and "pw@" not in out
+    assert "<the shared database>" in out
+
+
+def test_a_run_by_hand_still_prints_each_account(capsys):
+    from scripts.run_account_discovery import RunLog
+
+    RunLog(None).say_item("  x someone: TO THE MODEL")
+    assert "someone" in capsys.readouterr().out
+
+
+def test_the_weekly_workflow_has_three_slots_and_refuses_a_reddit_dry_run():
+    from pathlib import Path
+
+    wf = (Path(__file__).parents[1] / ".github/workflows/account-discovery.yml").read_text(
+        encoding="utf-8"
+    )
+    assert wf.count('- cron: "') == 3
+    assert "--skip-if-done-this-week" in wf
+    assert "the community run has no dry run" in wf
+    assert "!cancelled()" in wf and "always()" not in wf
+    assert "upload-artifact" not in wf
+
+
+def test_a_scheduled_run_keeps_library_warnings_off_the_public_log(capsys, tmp_path):
+    # #861 review: `logging` bypasses `say`; the spend mirror's warning carries the
+    # connection's error, the Reddit adapter's names the subreddit.
+    import logging
+
+    from scripts.run_account_discovery import RunLog, _address_parts
+
+    root = logging.getLogger()
+    saved = (list(root.handlers), root.level)
+    log = RunLog(None, private=True, scrub=_address_parts("postgresql://u:p@db.example.net/b"))
+    written = []
+    log._file = written.append
+    try:
+        log.capture_logging()
+        logging.getLogger("judge.spend_ledger").warning(
+            "not mirrored: host: 'db.example.net', hostaddr: '203.0.113.9'"
+        )
+        logging.getLogger("collect.adapters.reddit").warning("reddit: 429 on r/somewhere")
+    finally:
+        for h in list(root.handlers):
+            root.removeHandler(h)
+        for h in saved[0]:
+            root.addHandler(h)
+        root.setLevel(saved[1])
+    err = capsys.readouterr()
+    assert "somewhere" not in err.out + err.err and "203.0.113.9" not in err.out + err.err
+    assert any("r/somewhere" in w for w in written)
+    assert not any("db.example.net" in w for w in written)
+
+
+def test_both_reddit_loops_end_any_transaction_before_their_requests():
+    # #861 review: a failed keyword or listing `continue`s with no commit.
+    import inspect
+
+    from scripts import community_branch as cb
+
+    lines = [ln.strip() for ln in inspect.getsource(cb.run).splitlines()]
+    heads = [
+        i
+        for i, ln in enumerate(lines)
+        if ln.startswith(("for i, p in enumerate(planned", "for i, p in enumerate(picked"))
+    ]
+    assert len(heads) == 2
+    for i in heads:
+        body = [ln for ln in lines[i + 1 :] if ln and not ln.startswith("#")]
+        assert body[0] == "idle(conn)", body[0]
