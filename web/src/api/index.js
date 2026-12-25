@@ -905,6 +905,8 @@ export const watchModels = (ids, since) => request(
 export const launchVerdict = (id) => request(`/verdict?id=${encodeURIComponent(id)}`)
 /** One week of a model's reports for its "What's new" trend (judge/verdict.py, GET /verdict/week). */
 export const launchVerdictWeek = (id, week) => request(`/verdict/week?${new URLSearchParams({ id, week })}`)
+// News stories whose headline title names one model, for the marks on its weekly line (judge/news_marks.py).
+export const modelNewsMarks = (id) => request(`/model-news-marks?${new URLSearchParams({ id })}`)
 
 /** One model's OpenRouter list prices, one step per move (judge/price_history.py, GET /price-history). */
 export const modelPriceHistory = (id) => request(`/price-history?${new URLSearchParams({ id })}`)

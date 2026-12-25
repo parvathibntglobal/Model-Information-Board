@@ -1,0 +1,5 @@
+stories now: 1253, with a model: 99, window from 2026-11-21T06:34:09.174315+00:00
+judged pairs: 159, found now: 159, not found: 0
+subject 75 | mention 83 | wrong 1 | of 159
+title      subject  59 | mention   3 | wrong 0 | of 62
+brief only subject  16 | mention  80 | wrong 1 | of 97

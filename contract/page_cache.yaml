@@ -148,6 +148,8 @@ paths:
     skip: kept by judge/industry_ai/cache.py (grouping takes ~40 s, warmed at startup)
   /news-stories/:
     skip: kept by judge/industry_ai/cache.py
+  /model-news-marks:
+    skip: kept by judge/industry_ai/cache.py
   /community-trends:
     skip: kept by judge/industry_ai/cache.py (`trends-state`)
   /community-trends/:
