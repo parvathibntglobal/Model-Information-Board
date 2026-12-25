@@ -14,9 +14,11 @@ the feeds' scripts/browser_feeds_scheduled.cmd reports the same way):
     0  every job ran, and every browser session it started ended clean
     2  a browser job was REFUSED: paused, switched off, quiet hours, the daily
        cap or the gap (src/shared_browser.py refusals), asked before the job
-       starts; or the collector recorded no session (the lock stayed held, or
-       robots.txt). Jobs after a refusal do not run.
-    1  a job failed, or a browser session it started did not end "ok" (YouTube
+       starts; or a job that reported success recorded no session (the lock
+       stayed held, or robots.txt). Jobs after a refusal do not run.
+    1  a job failed, including a browser job that failed before it opened the
+       browser (no session; e.g. the database was down, 2026-12-24); or a
+       browser session it started did not end "ok" (YouTube
        is then paused or switched off, and a person looks at it); or, before
        any job, the model waiting list could not be read and was moved aside
        (#795 review: the line printed names the file)
@@ -75,7 +77,12 @@ def run(jobs, run_job=None):
         if before is not None:
             _, st = _browser_state()
             new = (st.get("sessions") or [])[before:]
-            if not new:
+            if not new and not result.get("ok"):
+                # The job failed before it opened the browser (on 2026-12-24 the
+                # local database was still starting up). That is a failure, 1,
+                # never a refusal: 2 would tell the reader a rule stopped it.
+                print(job, "recorded no browser session: the job failed before it, see above")
+            elif not new:
                 print(job, "recorded no browser session: refused inside the collector, see above")
                 code = max(code, 2)
             elif any(s.get("outcome") != "ok" for s in new):

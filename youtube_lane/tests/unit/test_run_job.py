@@ -106,6 +106,20 @@ def test_a_job_that_records_no_session_exits_2():
     assert run_job.run(["home"], no_session) == (2, True)
 
 
+def test_a_browser_job_that_fails_before_the_browser_exits_1_not_2(capsys):
+    # 2026-12-24: subscriptions could not reach the local database (it was
+    # still starting up), failed, and opened no browser. It printed "refused
+    # inside the collector" and exited 2, which reads as a rule stopping it.
+    def db_down(job):
+        return {"ok": False, "source": job, "status": "FAILED",
+                "error": "the database system is starting up"}
+
+    assert run_job.run(["subscriptions"], db_down) == (1, True)
+    out = capsys.readouterr().out
+    assert "the job failed before it" in out
+    assert "refused" not in out
+
+
 def test_a_job_that_does_not_open_the_browser_is_judged_by_its_answer():
     assert run_job.run(["keywords"], lambda j: {"ok": True}) == (0, True)
     assert run_job.run(["keywords"], lambda j: {"ok": False, "error": "x"}) == (1, True)
