@@ -772,6 +772,7 @@ You are given OFFICIAL SOURCES - the provider's own cookbook notebooks and guide
 WHAT A GUIDE MAY SAY
 - Steps, parameters, method names, limits and error meanings come ONLY from an OFFICIAL SOURCE, cited by its number. If no official source says it, do not say it - say the official material does not cover it.
 - An ENGINEER REPORT is one developer's experience, never an instruction. Write it as a report ("one developer on GitHub reported that ...", "an engineer on Hacker News found ...") and cite it. Never turn a report into a step, a default or a rule, and never present it as the provider's documented behaviour.
+- An EMBED ONLY report that is not about this guide's task is left out: do not mention it, and leave `embeds` empty when none is.
 - When an official source and a report disagree, give the official source as the instruction and the report as what someone saw.
 - Do not attribute intent or strategy to any provider, and do not compare providers.
 
@@ -1662,7 +1663,8 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
     if doc_texts:
         embedded = set()
         if doc_sources:
-            v += embed_violations(essay, doc_texts, doc_sources, embed_only)
+            v += embed_violations(essay, doc_texts, doc_sources, embed_only,
+                                  allowed=EMBEDS_PER_GUIDE if rules.get("guide") else EMBEDS_PER_POST)
             embedded = {e["discussion"] - 1 for e in embeds
                         if isinstance(e, dict) and isinstance(e.get("discussion"), int)}
         # HOW MANY VOICES, AND HOW MUCH RETRACING, IS THE FORMAT'S (2026-10-16):
@@ -1686,10 +1688,15 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
 #: How many posts one essay may embed. Configuration beside the prompt that
 #: names it, like ILLUSTRATIONS_PER_POST.
 EMBEDS_PER_POST = (1, 4)
+#: A GUIDE MAY EMBED NONE (2026-12-25). Its steps rest on the official sources,
+#: and its reports are matched loosely to one narrow task, so the only Reddit or
+#: X posts in a pack can be about something else. The floor of one made writers
+#: embed them anyway: they flagged 6 of the 30 guides written on 2026-12-25.
+EMBEDS_PER_GUIDE = (0, 4)
 
 
 def embed_violations(essay: dict, doc_texts: list[str], doc_sources: list[str],
-                     embed_only: tuple[str, ...]) -> list[str]:
+                     embed_only: tuple[str, ...], allowed: tuple[int, int] = EMBEDS_PER_POST) -> list[str]:
     """Embed-only platforms are never quoted, and only they are embedded.
 
     Re-reviewed 2026-10-13 (contract/publication.yaml `derived_posts.embed_only`).
@@ -1723,7 +1730,7 @@ def embed_violations(essay: dict, doc_texts: list[str], doc_sources: list[str],
         if s.get("pull_quote"):
             place(f"sections[{i}].pull_quote", s["pull_quote"])
     n_sec = len(essay.get("sections") or [])
-    lo, hi = EMBEDS_PER_POST
+    lo, hi = allowed
     eligible = [str(i + 1) for i, src in enumerate(doc_sources) if src in embed_only]
     if eligible and not lo <= len(embeds) <= hi:
         v.append(f"embeds: {len(embeds)}; embed {lo} to {hi} of the EMBED ONLY discussions ({', '.join(eligible)})")
@@ -4270,6 +4277,9 @@ def tool_for(fmt: dict) -> dict:
     if fmt["subject"] in GUIDE_SUBJECTS:
         params["properties"]["sections"]["items"]["properties"]["snippets"] = copy.deepcopy(SNIPPETS_SCHEMA)
         params["properties"]["videos"] = copy.deepcopy(VIDEOS_SCHEMA)
+        params["properties"]["embeds"]["description"] = (
+            f"The EMBED ONLY reports that are about this guide's task, shown as the original post: "
+            f"{EMBEDS_PER_GUIDE[0]} to {EMBEDS_PER_GUIDE[1]}. Empty when none is.")
     return t
 
 
@@ -6683,7 +6693,8 @@ def guide_user_message(post, docs, facts) -> str:
                     f"{' (cut at ' + format(len(d['text']), ',') + ' characters)' if d['truncated'] else ''}"
                     f" - cite it as [{i}]; snippets may be copied from it")
         else:
-            how = ("EMBED ONLY - never cite or quote; describe it and list it in `embeds`" if d["source"] in embed_only
+            how = ("EMBED ONLY - never cite or quote; if it is about this guide's task, describe it and list it in "
+                   "`embeds`, otherwise leave it out" if d["source"] in embed_only
                    else REPORTED_HOW if reported else "quote exactly in «»; the page credits it")
             head = f"ENGINEER REPORT - posted on {platform_name(d['source'])} - one developer's experience, never an instruction - {how}"
         parts += [f"\n<<<SOURCE {i} - {head}>>>", d["text"], f"<<<END SOURCE {i}>>>"]

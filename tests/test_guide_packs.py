@@ -378,6 +378,42 @@ def test_check_runs_the_guide_check_and_refuses_without_the_texts():
     )
 
 
+def _embed_lines(rules, embeds):
+    essay = {**_essay([_snip(STREAM_CODE)]), "embeds": embeds}
+    out = g.check(essay, "\n".join(TEXTS), rules, doc_texts=TEXTS,
+                  doc_sources=["official", "official", "reddit"], embed_only=("reddit", "x"))
+    return [x for x in out if x.startswith("embeds")]
+
+
+def test_a_guide_may_leave_out_an_off_topic_embed_and_a_post_may_not():
+    """With a floor of one, guides carried posts about something else to pass (2026-12-25)."""
+    fmt = next(f for f in g.load_formats()["formats"] if f["key"] == "developer-guide")
+    base = g.rules_for(fmt, "OpenAI API")
+    assert _embed_lines({**base, **_rules(snippets=(2, 6))}, []) == []
+    assert any(x.startswith("embeds: 0;") for x in _embed_lines(base, []))
+
+
+def test_an_embed_a_guide_does_carry_is_still_checked():
+    fmt = next(f for f in g.load_formats()["formats"] if f["key"] == "developer-guide")
+    rules = {**g.rules_for(fmt, "OpenAI API"), **_rules(snippets=(2, 6))}
+    embed = {"discussion": 3, "section": 0, "caption": "A Reddit post on streaming."}
+    assert _embed_lines(rules, [embed]) == []
+    assert any("not embedded" in x for x in _embed_lines(rules, [{**embed, "discussion": 1}]))
+    assert any("embed 0 to 4" in x for x in _embed_lines(rules, [embed] * 5))
+
+
+def test_a_guide_writer_is_told_an_off_topic_embed_is_left_out():
+    for f in g.load_formats()["formats"]:
+        if f["subject"] in g.GUIDE_SUBJECTS:
+            assert "leave `embeds` empty" in g.reported_system(g.system_for(f)), f["key"]
+            said = g.tool_for(f)["function"]["parameters"]["properties"]["embeds"]["description"]
+            assert "0 to 4" in said and "Empty when none is" in said, f["key"]
+    doc = {"text": REPORT, "source": "reddit", "truncated": False}
+    rules = {"guide": {"official": []}}
+    post = {"brief": "SUBJECT: x.", "embed_only": ["reddit"], "rules": rules, "guide": {}}
+    assert "otherwise leave it out" in g.guide_user_message(post, [doc], [])
+
+
 def test_the_guide_formats_carry_no_written_code_and_ask_for_snippets():
     for f in g.load_formats()["formats"]:
         if f["subject"] not in g.GUIDE_SUBJECTS:
