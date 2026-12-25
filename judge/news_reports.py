@@ -631,11 +631,22 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
     # Our own words only: a quote block is a publisher's and is not read.
     habits = [f"headline: {w}" for w in wh.title_problems(report.get("headline") or "")]
     habits += [f"standfirst: {w}" for w in wh.prose_problems(report.get("standfirst") or "")]
+    read = [report.get("headline") or "", report.get("standfirst") or ""]
     for n, block in enumerate(body, 1):
         own = block.get("h") if "h" in block else block.get("p") if "p" in block else None
         if isinstance(own, str):
             habits += [f"body:{n}: {w}" for w in wh.prose_problems(own)]
+            read.append(own)
+    # A capped phrase ('in our view') is counted over the whole report.
+    habits += [f"report: {w}" for w in wh.piece_problems(read)]
     part("habits", habits)
+    # ADVICE (writer_habits.yaml `advisory`; Parvathi, #853 review): reported
+    # beside the parts, never one of them, so it refuses nothing (rule 8).
+    advice = [f"standfirst: {w}" for w in wh.advisory_problems(report.get("standfirst") or "")]
+    for n, block in enumerate(body, 1):
+        own = block.get("p") if "p" in block else None
+        if isinstance(own, str):
+            advice += [f"body:{n}: {w}" for w in wh.advisory_problems(own)]
 
     # A FOLLOW-UP names the earlier piece it continues; it must be one of the
     # report's sources, so what it says about the earlier piece is checked too.
@@ -730,7 +741,9 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
             # report, and by kite_pulse_mix.recent through the stored text.
             "kite_pulse": is_kp,
         }
-    return {"ok": ok, "parts": parts, "public": public}
+    # `advice` is read by scripts/news_reports.py (ingest's printout) and by the
+    # reporter skill's check_all; it is not stored, and it never sets `ok`.
+    return {"ok": ok, "parts": parts, "public": public, "advice": advice}
 
 
 def _kp_parts(report: dict[str, Any]) -> list[kpm.Part]:
@@ -906,7 +919,9 @@ def store(
             PIPELINE_VERSION,
         ),
     )
-    return _one(conn, report_id)
+    row = _one(conn, report_id)
+    row["advice"] = verdict["advice"]
+    return row
 
 
 def for_review(conn, *, limit: int = 40) -> dict[str, Any]:

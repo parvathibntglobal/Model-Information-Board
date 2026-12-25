@@ -132,6 +132,8 @@ def main(argv: list[str] | None = None) -> int:
             for p in row["checks"]:
                 if not p["ok"]:
                     print(f"  refused {p['id']}: {'; '.join(p['problems'])}")
+            for a in row.get("advice") or []:
+                print(f"  advice (refuses nothing): {a}")
     return 0
 
 

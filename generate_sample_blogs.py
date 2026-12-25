@@ -1546,6 +1546,9 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
                     break
         v.append(f"{path}: «{frag[:90]}» is not verbatim in any discussion — {hint}")
 
+    # WRITER HABITS OVER THE WHOLE POST (contract/writer_habits.yaml `capped`,
+    # slop audit 2026-12-23): 'in our view' is counted across every prose field.
+    v += [f"post: {w}" for w in wh.piece_problems([t for _p, t in prose_fields(essay)])]
     for path, text in prose_fields(essay):
         for frag in ([] if reported else GUILLEMET.findall(text)):
             verbatim(path, frag)
@@ -1577,6 +1580,8 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
         # source's and is not read.
         for why in (wh.title_problems(text) if path == "title" else wh.prose_problems(text)):
             v.append(f"{path}: {why}")
+        if path != "title":
+            v += [f"{path}: advice: {why}" for why in wh.advisory_problems(text)]
         for sent in re.split(r"(?<=[.!?])\s+", GUILLEMET.sub(_QMARK, text)):
             m = ATTRIBUTION.search(sent)
             if m and embedded_platforms and any(names_platform(sent, p) for p in embedded_platforms):
@@ -3056,6 +3061,7 @@ STYLE_RULES = (
     re.compile(r"^headings: "),
     re.compile(r": refers to its inputs"),
     re.compile(r"^pictures\[\d+\]\.anchor: names nothing from anchor_terms"),   # a weight (rule 8)
+    re.compile(r"^[^:]+: advice: "),         # writer_habits.yaml `advisory` (#853 review)
 )
 
 

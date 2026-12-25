@@ -78,7 +78,109 @@ def test_a_sources_own_words_keep_their_punctuation():
     assert wh.prose_problems("Our view\u2014plainly. «Quoted words»") != []
 
 
-@pytest.mark.parametrize("key", ["title_label", "phrases", "long_dash"])
+@pytest.mark.parametrize("text", [
+    # The slop audit's tells (2026-12-23): turns announced, verdicts on our own
+    # material, stock lines and stage directions.
+    "Here's the catch: the cache expires after five minutes.",
+    "Then came the reversal. The second run passed.",
+    "The method is the useful part.",
+    "What would settle it is a held-out test.",
+    "Put the two side by side and the gap is plain.",
+    "Every count comes with its denominator.",
+])
+def test_the_slop_audits_tells_are_refused(text):
+    assert wh.prose_problems(text)
+
+
+# A question the same paragraph answers: ADVICE, never a refusal (Parvathi,
+# #853 review; writer_habits.yaml `advisory`).
+@pytest.mark.parametrize("text", [
+    "What is tokenization in LLMs? It splits text into pieces from a fixed vocabulary.",
+    "So why did the run fail? The cache had expired.",
+])
+def test_a_question_the_paragraph_answers_is_advice_not_a_refusal(text):
+    assert wh.advisory_problems(text)
+    assert wh.prose_problems(text) == []
+
+
+@pytest.mark.parametrize("text", [
+    # A question standing alone: a heading, a Q&A subhead, a FAQ question.
+    "What would a reviewer check first?",
+    "Is GPT-6 Sol worth the price?",
+    # A question later in a paragraph is not one that opens it.
+    "The team asked one thing. Was it worth the price? The bill said yes.",
+    # The words, used for something else.
+    "The catch rate rose to 91% after the change.",
+    "Nobody could settle the bill that month.",
+])
+def test_ordinary_questions_and_lookalikes_pass(text):
+    assert wh.prose_problems(text) == []
+    assert wh.advisory_problems(text) == []
+
+
+def test_in_our_view_is_counted_over_the_whole_piece():
+    once = ["In our view the cheaper model is enough.", "The bill fell by half."]
+    assert wh.piece_problems(once) == []
+    twice = ["In our view the cheaper model is enough.", "In our view the bill decides."]
+    [problem] = wh.piece_problems(twice)
+    assert problem.startswith("'in our view' more than once") and "(2 times; at most 1)" in problem
+    # A source's own words are not ours.
+    quoted = ["In our view the cheaper model is enough.", "One lead wrote «in our view, no»."]
+    assert wh.piece_problems(quoted) == []
+
+
+@pytest.mark.parametrize("bad", [
+    [{"pattern": "x", "why": "y"}],                    # no max
+    [{"pattern": "x", "why": "y", "max": -1}],
+    [{"pattern": "x", "why": "y", "max": True}],       # a bool is not a count
+    [{"pattern": "x", "max": 1}],                      # no why
+    {"pattern": "x", "why": "y", "max": 1},            # not a list
+])
+def test_a_malformed_cap_raises(bad):
+    import yaml
+
+    raw = yaml.safe_load(wh.CONTRACT.read_text("utf-8"))
+    raw["capped"] = bad
+    with pytest.raises(ValueError):
+        wh.load(raw)
+
+
+def test_the_news_check_counts_in_our_view_over_the_report():
+    r = copy.deepcopy(GOOD)
+    r["body"][0]["p"] += " In our view that is enough."
+    r["body"][-1]["p"] += " In our view it is not."
+    habits = _parts(nr.check(r, PACK))["habits"]
+    assert not habits["ok"]
+    assert any(p.startswith("report: 'in our view' more than once") for p in habits["problems"])
+
+
+def test_the_blog_check_counts_in_our_view_over_the_post():
+    import generate_sample_blogs as g
+
+    essay = {"title": "t", "sections": [{"heading": "h", "paragraphs": [
+        "In our view the cheaper model is enough.", "In our view the bill decides."]}]}
+    assert any(v.startswith("post: 'in our view' more than once") for v in g.check(essay, "", {}))
+
+
+def test_the_news_check_reports_a_question_opener_as_advice_and_still_passes():
+    r = copy.deepcopy(GOOD)
+    ok_before = nr.check(r, PACK)["ok"]
+    r["body"][0]["p"] = "Why did the run fail? " + r["body"][0]["p"]
+    v = nr.check(r, PACK)
+    assert v["ok"] == ok_before and _parts(v)["habits"]["ok"]
+    assert any(a.startswith("body:1: a question the next sentence answers") for a in v["advice"])
+
+
+def test_the_blog_check_records_a_question_opener_as_a_style_line():
+    import generate_sample_blogs as g
+
+    essay = {"title": "t", "sections": [{"heading": "h", "paragraphs": [
+        "Why did the run fail? The cache had expired."]}]}
+    hits = [v for v in g.check(essay, "", {}) if "a question the next sentence answers" in v]
+    assert hits and all(g.is_style(v) for v in hits)
+
+
+@pytest.mark.parametrize("key", ["title_label", "phrases", "long_dash", "advisory", "capped"])
 def test_a_missing_block_raises_rather_than_checking_nothing(key):
     """Rule 12: a contract that lost a block must not pass every draft."""
     import yaml

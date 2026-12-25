@@ -64,9 +64,58 @@ phrases:
     why: "a stage direction ('Notice what changed'); say what changed"
     measured: "25 of 487 posts, 0 of 198 reports"
 
+  # ADDED BY THE SLOP AUDIT (PROPOSED 2026-12-23, anooj; for Parvathi's review
+  # with proposal/slop-audit-writer-habits). The audit read every page and
+  # listed the lines that tell a reader the text was produced to a pattern.
+  # anooj ruled the same day: keep the story's turns, cut the tells that
+  # announce them. MEASURED 2026-12-23 by judge/writer_habits.prose_problems
+  # itself, over each field these checks read, on the shared database's
+  # stored pieces that were not rejected: 498 blog posts and 214 news
+  # reports. Three hits per pattern were read before it was listed.
+  - pattern: '\bhere(?:''s| is) the (?:twist|catch|turn)\b|\bthen came the (?:reversal|twist|turn)\b|\bthe premise failed\b|\bsame lesson, twice\b|\bthat is the twist\b'
+    why: "an announced turn ('Here's the catch'); state what happened and let it turn the story"
+    measured: "23 of 498 posts, 0 of 214 reports"
+  - pattern: '\bis the useful part\b'
+    why: "a verdict on our own material ('X is the useful part'); say what it shows"
+    measured: "13 of 498 posts, 0 of 214 reports"
+  - pattern: '\bwhat would settle (?:it|this|that)\b'
+    why: "a stock line ('What would settle it'); name the record or test that would decide it"
+    measured: "51 of 498 posts, 7 of 214 reports"
+  - pattern: '\bput the (?:first )?two side by side\b'
+    why: "a stage direction ('Put the two side by side'); give the comparison"
+    measured: "1 of 498 posts, 0 of 214 reports"
+  - pattern: '\bcomes? with (?:its|their) denominators?\b'
+    why: "a line about our method ('comes with its denominator'); give the figure with its denominator"
+    measured: "2 of 498 posts, 0 of 214 reports"
+
+# ADVISORY LINES: reported beside a draft, never a refusal (rule 8: a check
+# whose error rate is unmeasured ships as a weight). Parvathi, #853 review,
+# 2026-12-23: the question opener fails too many stored posts, most of them
+# written under a keyword rule #852 removes, to be a gate before drafts written
+# without that rule have been counted. When they exist, count its hits on them
+# and bring the number back to #853 to decide whether it becomes a refusal.
+advisory:
+  # A question that opens a paragraph and is answered in the same paragraph
+  # ("Why did it fail? Because ..."): the audit's question-then-answer. A
+  # question standing alone (a title, a heading, a Q&A subhead, a FAQ
+  # question) has nothing after it and passes.
+  - pattern: '^\s*[^.!?\s][^.!?]{2,160}\?\s+\S'
+    why: "a question the next sentence answers; start with the answer"
+    measured: "291 of 498 posts, 8 of 214 reports (2026-12-23). Of the 291, 214 opened on the post's own search phrase (its first keyword, e.g. 'What is AI alignment?'), which the keyword rule in force until 2026-12-23 asked the opening to carry, and 77 on another question ('Where do we land?'); three of each read"
+
 # A long dash (U+2014) in the writer's own prose. 43 of 487 posts (counting
 # prose only: every post's stored "Draft - not reviewed" label carries one and
 # is not prose), 0 of 198 reports. A source's own words keep theirs.
 long_dash:
   refused: true
   why: "a long dash; use a full stop, a comma or a colon"
+
+# Phrases allowed up to `max` times in a whole piece, counted over every field
+# the phrase checks read (a source's «» words and a quote block excepted). A
+# piece over the cap is refused with the `why`. PROPOSED 2026-12-23 with the
+# phrases above (slop audit); measured the same way, on the same population.
+capped:
+  - pattern: '\bin our view\b'
+    max: 1
+    why: "'in our view' more than once; state the other views directly, as ours"
+    measured: "over the cap in 153 of 498 posts and 52 of 214 reports"
