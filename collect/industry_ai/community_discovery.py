@@ -73,6 +73,7 @@ _TOP = {
     "pipeline_version",
     "leave_out_watched",
     "skip_industries",
+    "file_only_industries",
     "reddit_daily_requests",
     "community_search",
     "s2",
@@ -107,6 +108,7 @@ _KW = {"ai_pairs", "industry", "post_words"}
 _READS = {
     "max_per_run",
     "pages",
+    "more_pages_while_span_under_days",
     "recheck_days",
     "read_tiers",
     "sample_tiers",
@@ -117,6 +119,7 @@ _GATE_SHARES = {"max_junk_share", "max_removed_share", "max_one_voice_share", "m
 _GATES = _GATE_SHARES | {
     "min_posts",
     "min_posts_per_week",
+    "max_newest_post_days",
     "junk_reasons",
     "min_flagged_posts",
     "one_voice_min_posts",
@@ -141,6 +144,8 @@ _LABELS = _LABEL_SHARES | {
     "min_median_score",
     "min_age_hours",
     "new_community_days",
+    "english_min_words",
+    "english_more_words",
 }
 
 
@@ -243,6 +248,20 @@ def load(path: Path = CONTRACT, cfg: Config | None = None) -> dict:
         raise CommunityConfigError("pipeline_version must be a non-empty string")
     _flag(raw["leave_out_watched"], "leave_out_watched")
     _words(raw["skip_industries"], "skip_industries")
+    _words(raw["file_only_industries"], "file_only_industries")
+    # Filed by a person only: an industry no keyword searches (Parvathi, 2026-12-25).
+    stray = [d for d in raw["file_only_industries"] if d not in raw["skip_industries"]]
+    if stray:
+        raise CommunityConfigError(
+            f"file_only_industries {stray}: each must be in skip_industries, as no keyword "
+            "searches it"
+        )
+    if cfg is not None:
+        unknown = [d for d in raw["file_only_industries"] if d not in cfg.domains]
+        if unknown:
+            raise CommunityConfigError(
+                f"file_only_industries {unknown}: not an industry of contract/industry_ai.yaml"
+            )
     _num(raw["reddit_daily_requests"], "reddit_daily_requests")
 
     s = _block(raw, "community_search", _SEARCH, flags=_SEARCH_FLAGS)
@@ -293,6 +312,8 @@ def load(path: Path = CONTRACT, cfg: Config | None = None) -> dict:
     _tiers(r["sample_tiers"], "reads.sample_tiers")
     if set(r["read_tiers"]) & set(r["sample_tiers"]):
         raise CommunityConfigError("reads: a tier is in both read_tiers and sample_tiers")
+    if int(r["pages"]) != r["pages"] or r["pages"] < 1:
+        raise CommunityConfigError("reads.pages must be a whole number, 1 or more")
 
     g = _block(raw, "gates", _GATES, shares=_GATE_SHARES, lists={"junk_reasons", "name_patterns"})
     _words(g["junk_reasons"], "gates.junk_reasons")
@@ -302,7 +323,8 @@ def load(path: Path = CONTRACT, cfg: Config | None = None) -> dict:
     if gr["busy_min_ai_share"] > gr["min_ai_share"]:
         raise CommunityConfigError("grades.busy_min_ai_share must not be above min_ai_share")
 
-    _block(raw, "labels", _LABELS, shares=_LABEL_SHARES)
+    lab = _block(raw, "labels", _LABELS, shares=_LABEL_SHARES, lists={"english_more_words"})
+    _words(lab["english_more_words"], "labels.english_more_words")
     a = _block(raw, "audit", {"per_step"})
     if int(a["per_step"]) != a["per_step"]:
         raise CommunityConfigError("audit.per_step must be a whole number")
@@ -365,6 +387,10 @@ def rotate(planned: list[dict], last_asked: dict[str, Any], n: int) -> list[dict
         return (when is not None, when or 0, order[id(p)])
 
     return sorted(planned, key=key)[: int(n)]
+
+
+#: A word for the English check's length: two letters or more.
+_WORD = re.compile(r"[^\W\d_]{2,}")
 
 
 def _whole(term: str) -> re.Pattern:
@@ -678,6 +704,7 @@ def listing_counts(items: list, results: dict, ccfg: dict, now: datetime | None 
     removed, one-voice, product and question shares."""
     junk_reasons = set(ccfg["gates"]["junk_reasons"])
     n = len(items)
+    now = now or datetime.now(UTC)
     dates = sorted(it.created_at for it in items if it.created_at)
     span = (dates[-1] - dates[0]).total_seconds() / 86400 if len(dates) > 1 else 0.0
     ai = [it for it in items if is_ai(results[it.id], junk_reasons)]
@@ -692,16 +719,20 @@ def listing_counts(items: list, results: dict, ccfg: dict, now: datetime | None 
     authors = Counter(it.author_id for it in items if it.author_id)
     domains = Counter(d for it in items if (d := link_domain(getattr(it, "link", None))))
     link_n = sum(domains.values())
-    words = ccfg["s2"]["english_words"]
+    lab = ccfg["labels"]
+    words = [*ccfg["s2"]["english_words"], *lab["english_more_words"]]
     texts = [f"{getattr(it, 'title', '') or ''} {getattr(it, 'body', '') or ''}" for it in items]
-    texted = [t for t in texts if re.search(r"[^\W\d_]{2}", t)]  # holds words, not only emoji
+    # JUDGED only with `english_min_words` words or more (#861, 2026-12-25): a listing is
+    # mostly titles, and a short English title often holds two of no list's words, so a
+    # shorter post is unknown and left out of the share (rule 6).
+    texted = [t for t in texts if len(_WORD.findall(t)) >= lab["english_min_words"]]
     # A post reads English when it holds two or more of the common English words.
     english = sum(1 for t in texted if sum(bool(_whole(w).search(t)) for w in words) >= 2)
     top3 = sum(c for _, c in authors.most_common(3))
     # Votes and replies are read from posts at least `labels.min_age_hours` old only:
     # a post a few hours old has had no time to collect either (2026-12-22: a busy
     # community's newest 25 read as quiet), so a listing of fresh posts is unknown.
-    cutoff = (now or datetime.now(UTC)) - timedelta(hours=float(ccfg["labels"]["min_age_hours"]))
+    cutoff = now - timedelta(hours=float(ccfg["labels"]["min_age_hours"]))
     aged = [it for it in items if it.created_at and it.created_at <= cutoff]
     engs = [getattr(it, "engagement", None) for it in aged]
     engs = [e for e in engs if isinstance(e, dict)]
@@ -719,6 +750,8 @@ def listing_counts(items: list, results: dict, ccfg: dict, now: datetime | None 
         "span_days": round(span, 1),
         # Over the span its posts cover; a listing all on one day reads as that day's.
         "posts_per_week": round(n / max(span, 1.0) * 7, 1),
+        # Days since its newest post; None when no post carried a date (unknown).
+        "newest_post_days": round((now - dates[-1]).total_seconds() / 86400, 1) if dates else None,
         "ai_posts": len(ai),
         "ai_share": _share(len(ai), n),
         "junk_posts": junk,
@@ -769,6 +802,11 @@ def gate_reasons(name: str, lc: dict, ccfg: dict) -> list[str]:
         why.append("too_quiet")
     elif lc["posts_per_week"] < g["min_posts_per_week"]:
         why.append("inactive")
+    # Its newest post is old (#861, r/healthcareai at 187 days): the pace above does not
+    # see that. A listing read before comm-6 carries no date: unknown, nothing set aside.
+    newest = lc.get("newest_post_days")
+    if newest is not None and newest > g["max_newest_post_days"]:
+        why.append("no_recent_post")
     return why
 
 
@@ -919,11 +957,21 @@ class Pacer:
 
 
 def open_runner(
-    cfg: Config, *, rows, contract, store, client_factory, since: datetime, listing_pages: int
+    cfg: Config,
+    *,
+    rows,
+    contract,
+    store,
+    client_factory,
+    since: datetime,
+    listing_pages: int,
+    more_pages_while_span_under_days: float | None = None,
 ):
     """AI Watch's Reddit runner: its constructor passes the terms gate for the Reddit
     source and builds the RapidAPI client, which the community search uses too.
-    A listing's page count comes from THIS contract (`reads.pages`)."""
+    A listing's page count comes from THIS contract (`reads.pages`, at most), and a
+    page past the first is asked only while the posts span under
+    `reads.more_pages_while_span_under_days`."""
     from collect.adapters import reddit
     from collect.industry_ai import harvest as hv
 
@@ -934,7 +982,11 @@ def open_runner(
         def run(self, query):
             if not query.startswith("r/"):
                 raise ValueError("the community branch reads only listings through run()")
-            run = self.h.list_subreddit(query[2:], pages=int(listing_pages))
+            run = self.h.list_subreddit(
+                query[2:],
+                pages=int(listing_pages),
+                more_while_span_under_days=more_pages_while_span_under_days,
+            )
             q = {k: getattr(run, k, None) for k in ("quota_limit", "quota_remaining")}
             if any(v is not None for v in q.values()):
                 self.quota = q
