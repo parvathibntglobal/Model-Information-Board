@@ -38,4 +38,4 @@ export const kpTagHtml = (piece) =>
 export const kpNoteHtml = (piece, kind) =>
   piece && piece.kite_pulse ? `<p class="kp-note">${esc(kpNote(kind))}</p>` : ''
 export const kpLinkHtml = () =>
-  `<p class="es-kp-link"><a href="${KP_HOME}">${esc(KP_LINK_TEXT)}</a></p>`
+  `<p class="es-para"><a href="${KP_HOME}">${esc(KP_LINK_TEXT)}</a></p>`
