@@ -3,7 +3,10 @@
 Read by two checks, so a blog post and a news report are held to one list:
 generate_sample_blogs.py (`check`) and judge/news_reports.py (`check`, part
 "habits"). Each calls `prose_problems` per field and `piece_problems` once over
-all of them, and gets the reasons, never a corrected text (rule 12). The
+all of them, and gets the reasons, never a corrected text (rule 12).
+`advisory_problems` reports the `advisory` patterns, which refuse nothing: the
+blog check prints them as style lines and the news check stores them as advice
+beside its parts (rule 8, Parvathi's #853 review). The
 contract file records what each pattern matched on our stored writing, and why
 the handover's other candidates are not listed.
 """
@@ -46,6 +49,14 @@ def load(raw: dict[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError(
             "contract/writer_habits.yaml: long_dash needs refused (true/false) and why"
         )
+    advisory = raw.get("advisory")
+    if not isinstance(advisory, list):
+        raise ValueError("contract/writer_habits.yaml: advisory must be a list (empty for none)")
+    for a in advisory:
+        if not isinstance(a, dict) or not a.get("pattern") or not a.get("why"):
+            raise ValueError(
+                f"contract/writer_habits.yaml: an advisory line needs pattern and why: {a!r}"
+            )
     capped = raw.get("capped")
     if not isinstance(capped, list):
         raise ValueError("contract/writer_habits.yaml: capped must be a list (empty for none)")
@@ -62,6 +73,7 @@ def load(raw: dict[str, Any] | None = None) -> dict[str, Any]:
         "title": (re.compile(tl["pattern"], re.I), tl["why"]),
         "phrases": [(re.compile(p["pattern"], re.I), p["why"]) for p in phrases],
         "dash": dash["why"] if dash["refused"] else None,
+        "advisory": [(re.compile(a["pattern"], re.I), a["why"]) for a in advisory],
         "capped": [(re.compile(c["pattern"], re.I), c["max"], c["why"]) for c in capped],
     }
 
@@ -88,6 +100,16 @@ def prose_problems(text: str, rules: dict[str, Any] | None = None) -> list[str]:
     if r["dash"] and "\u2014" in own:
         out.append(r["dash"])
     return out
+
+
+def advisory_problems(text: str, rules: dict[str, Any] | None = None) -> list[str]:
+    """What a piece of our prose shows from the `advisory` list: reported, never
+    a refusal. Text inside «» is a source's and is not read."""
+    r = rules or _rules()
+    own = _QUOTED.sub(" ", text or "")
+    return [
+        f"{why} ({m.group(0).strip()!r})" for pat, why in r["advisory"] if (m := pat.search(own))
+    ]
 
 
 def piece_problems(texts: list[str], rules: dict[str, Any] | None = None) -> list[str]:

@@ -1579,6 +1579,8 @@ def check(essay: dict, context: str, rules: dict | None = None, experiences: str
         # source's and is not read.
         for why in (wh.title_problems(text) if path == "title" else wh.prose_problems(text)):
             v.append(f"{path}: {why}")
+        if path != "title":
+            v += [f"{path}: advice: {why}" for why in wh.advisory_problems(text)]
         for sent in re.split(r"(?<=[.!?])\s+", GUILLEMET.sub(_QMARK, text)):
             m = ATTRIBUTION.search(sent)
             if m and embedded_platforms and any(names_platform(sent, p) for p in embedded_platforms):
@@ -3025,6 +3027,7 @@ STYLE_RULES = (
     re.compile(r"^headings: "),
     re.compile(r": refers to its inputs"),
     re.compile(r"^pictures\[\d+\]\.anchor: names nothing from anchor_terms"),   # a weight (rule 8)
+    re.compile(r"^[^:]+: advice: "),         # writer_habits.yaml `advisory` (#853 review)
 )
 
 

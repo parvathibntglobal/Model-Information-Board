@@ -87,12 +87,20 @@ def test_a_sources_own_words_keep_their_punctuation():
     "What would settle it is a held-out test.",
     "Put the two side by side and the gap is plain.",
     "Every count comes with its denominator.",
-    # A question the same paragraph answers.
-    "What is tokenization in LLMs? It splits text into pieces from a fixed vocabulary.",
-    "So why did the run fail? The cache had expired.",
 ])
 def test_the_slop_audits_tells_are_refused(text):
     assert wh.prose_problems(text)
+
+
+# A question the same paragraph answers: ADVICE, never a refusal (Parvathi,
+# #853 review; writer_habits.yaml `advisory`).
+@pytest.mark.parametrize("text", [
+    "What is tokenization in LLMs? It splits text into pieces from a fixed vocabulary.",
+    "So why did the run fail? The cache had expired.",
+])
+def test_a_question_the_paragraph_answers_is_advice_not_a_refusal(text):
+    assert wh.advisory_problems(text)
+    assert wh.prose_problems(text) == []
 
 
 @pytest.mark.parametrize("text", [
@@ -107,6 +115,7 @@ def test_the_slop_audits_tells_are_refused(text):
 ])
 def test_ordinary_questions_and_lookalikes_pass(text):
     assert wh.prose_problems(text) == []
+    assert wh.advisory_problems(text) == []
 
 
 def test_in_our_view_is_counted_over_the_whole_piece():
@@ -153,7 +162,25 @@ def test_the_blog_check_counts_in_our_view_over_the_post():
     assert any(v.startswith("post: 'in our view' more than once") for v in g.check(essay, "", {}))
 
 
-@pytest.mark.parametrize("key", ["title_label", "phrases", "long_dash", "capped"])
+def test_the_news_check_reports_a_question_opener_as_advice_and_still_passes():
+    r = copy.deepcopy(GOOD)
+    ok_before = nr.check(r, PACK)["ok"]
+    r["body"][0]["p"] = "Why did the run fail? " + r["body"][0]["p"]
+    v = nr.check(r, PACK)
+    assert v["ok"] == ok_before and _parts(v)["habits"]["ok"]
+    assert any(a.startswith("body:1: a question the next sentence answers") for a in v["advice"])
+
+
+def test_the_blog_check_records_a_question_opener_as_a_style_line():
+    import generate_sample_blogs as g
+
+    essay = {"title": "t", "sections": [{"heading": "h", "paragraphs": [
+        "Why did the run fail? The cache had expired."]}]}
+    hits = [v for v in g.check(essay, "", {}) if "a question the next sentence answers" in v]
+    assert hits and all(g.is_style(v) for v in hits)
+
+
+@pytest.mark.parametrize("key", ["title_label", "phrases", "long_dash", "advisory", "capped"])
 def test_a_missing_block_raises_rather_than_checking_nothing(key):
     """Rule 12: a contract that lost a block must not pass every draft."""
     import yaml
