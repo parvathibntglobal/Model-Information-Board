@@ -912,7 +912,22 @@ def test_a_person_may_file_a_community_under_personal(ccfg):
     assert got["industry"] == "personal" and conn.writes[0][1][0] == "personal"
 
 
-def test_a_busy_listing_reads_a_second_page_only_while_it_spans_under_a_day(tmp_path):
+@pytest.fixture
+def reddit_env(monkeypatch):
+    """CI has no .env: the host and key are set here, as tests/test_watch_answered_errors.py
+    does, and the cached settings are cleared before and after."""
+    from collect import config
+    from collect.adapters import reddit
+
+    monkeypatch.setenv("RAPIDAPI_HOST", "https://reddit34.p.rapidapi.com/getPopularPosts?sort=new")
+    monkeypatch.setenv("RAPIDAPI_KEY", "test")
+    monkeypatch.setattr(reddit, "record_rapidapi_quota", lambda **kw: None)
+    config.settings.cache_clear()
+    yield
+    config.settings.cache_clear()
+
+
+def test_a_busy_listing_reads_a_second_page_only_while_it_spans_under_a_day(tmp_path, reddit_env):
     import httpx
 
     from collect.adapters import reddit
