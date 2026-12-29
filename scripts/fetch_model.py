@@ -1766,6 +1766,18 @@ def _harvest_verdict(errors: int, produced: int, *, throttled: int = 0) -> str:
 #: of five is about thirty seconds a model.
 ARXIV_PAPERS_PER_QUERY = 5
 
+#: The arXiv failures that mean "later", not "broken" (2026-12-29): it asked us to
+#: slow down, or it took the request and did not answer in time. The adapter has
+#: already asked once more by then. arXiv mixes the two under load: of the 237
+#: arXiv stages finished on the shared database on 20-28 Dec 2026, 3 failed (22
+#: and 27 Dec), each on one ReadTimeout beside one 429, and the timeout alone
+#: made the stage `error`, so the run was not a success and the model stayed due.
+#: A connect failure is NOT here (that may be our own network), nor any other
+#: status: those still make the stage `error`.
+ARXIV_ASKED_US_TO_WAIT = frozenset({"HTTP 429", "ReadTimeout"})
+ARXIV_LATER_NOTE = ("arXiv was too busy to answer (a timeout or HTTP 429): not a "
+                    "failure - the next fetch asks again")
+
 
 def harvest_arxiv(conn, prog: Progress, variants: list[str], *, max_queries: int) -> int:
     """E2 harvest — arXiv search for this model, appended to `document`.
@@ -1796,8 +1808,8 @@ def harvest_arxiv(conn, prog: Progress, variants: list[str], *, max_queries: int
     prog.stage("E2A", "Harvest · arXiv", "running", queries=len(queries),
                detail=f"arXiv search for {len(queries)} name variant(s)")
     inserted = papers = errors = found = retried = 0
-    #: Queries arXiv never answered because it throttled them (#602): said by
-    #: count, so a `skipped` arm still states what it missed (rule 4).
+    #: Queries arXiv never answered because it throttled them (#602) or timed out:
+    #: said by count, so a `throttled` arm still states what it missed (rule 4).
     unanswered = 0
     failures: list[str] = []
     for variant in queries:
@@ -1817,7 +1829,8 @@ def harvest_arxiv(conn, prog: Progress, variants: list[str], *, max_queries: int
         retried += int(getattr(run, "retried", 0) or 0)
         run_failures = list(getattr(run, "failures", []) or [])
         failures += run_failures
-        if any("429" in str(f) for f in run_failures) and not getattr(run, "papers", None):
+        if (any(f in ARXIV_ASKED_US_TO_WAIT for f in run_failures)
+                and not getattr(run, "papers", None)):
             unanswered += 1
         wrote = harvester.write_documents(conn, run, retrieval_provenance="not_recorded")
         conn.commit()
@@ -1831,14 +1844,14 @@ def harvest_arxiv(conn, prog: Progress, variants: list[str], *, max_queries: int
         detail += f" — {errors} request(s) failed" + (f" ({kinds})" if kinds else "")
     if retried:
         detail += f"; {retried} retried"
-    throttled = sum(1 for f in failures if "429" in str(f))
-    verdict = _harvest_verdict(errors, found, throttled=throttled)
+    later = sum(1 for f in failures if f in ARXIV_ASKED_US_TO_WAIT)
+    verdict = _harvest_verdict(errors, found, throttled=later)
     if unanswered:
-        detail += f" — arXiv throttled: {unanswered} of {len(queries)} query(ies) not run"
+        detail += f" — {unanswered} of {len(queries)} query(ies) not answered by arXiv"
         # ON THE RUN'S RECORD, so the nightly summary can say it in counts.
-        prog.record_summary(arxiv_queries_throttled=unanswered)
+        prog.record_summary(arxiv_queries_unanswered=unanswered)
     if verdict == "throttled":
-        detail += f" — {THROTTLED_NOTE}"
+        detail += f" — {ARXIV_LATER_NOTE}"
     prog.stage("E2A", "Harvest · arXiv", verdict,
                papers=papers, documents_inserted=inserted, http_errors=errors,
                failures=failures, retried=retried, detail=detail)
