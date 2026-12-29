@@ -30,7 +30,7 @@ export function splitParts(split) {
 
 export function splitLabel(split, unit = 'reports') {
   const p = splitParts(split)
-  return `${p.working} working, ${p.problems} problems, ${p.neutral} neutral`
+  return `${p.working} working, ${p.problems} ${p.problems === 1 ? 'problem' : 'problems'}, ${p.neutral} neutral`
     + (p.known ? `, of ${p.total} ${unit}` : '')
     + (p.both ? `; ${p.both} said both and count on each side` : '')
 }

@@ -44,10 +44,10 @@
 .mib-code__out { color: var(--text-secondary); }
 
 /* ---------- technical specification insert (extends Batch 02 spec sheet) ---------------------------- */
-.mib-techspec { display: grid; gap: 14px; margin: 1.8em 0; padding: 20px 22px 22px; background: var(--bg-sheet); border-radius: 3px; box-shadow: var(--mib-lift-1); min-width: 0; }
+.mib-techspec { display: grid; gap: 14px; margin: 1.8em 0; padding: var(--role-card-pad); background: var(--bg-sheet); border-radius: 3px; box-shadow: var(--mib-lift-1); min-width: 0; }
 .mib-techspec__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 .mib-techspec__num { font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
-.mib-techspec__title { margin: 4px 0 0; font: 800 1.2rem/1.15 var(--font-display); letter-spacing: -0.01em; }
+.mib-techspec__title { margin: 4px 0 0; font: 800 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -0.01em; }
 .mib-techspec__group { margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
 .mib-techspec .mib-spec { gap: 0 28px; }
 .mib-techspec .mib-spec__row dd { font-variant-numeric: tabular-nums; }
@@ -59,7 +59,7 @@
 .mib-method { display: grid; gap: 14px; margin: 2em 0; min-width: 0; }
 .mib-method__head { display: grid; gap: 4px; }
 .mib-method__kicker { margin: 0; font: 700 10.5px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
-.mib-method__title { margin: 0; font: 800 1.4rem/1.12 var(--font-display); letter-spacing: -0.015em; }
+.mib-method__title { margin: 0; font: 800 var(--role-sub)/var(--role-sub-lh) var(--font-display); letter-spacing: -0.015em; }
 .mib-method__summary { margin: 0; font: 400 15.5px/1.6 var(--font-sans); max-width: 62ch; }
 .mib-method__formula { margin: 4px 0; padding: 14px 18px; border-radius: 3px; background: var(--bg-sunken); font: 500 14.5px/1.6 var(--font-mono); overflow-x: auto; }
 .mib-method__formula var { font-style: italic; font-family: var(--font-sans); font-weight: 600; }

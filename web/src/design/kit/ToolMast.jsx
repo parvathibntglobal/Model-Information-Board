@@ -15,14 +15,16 @@ export const TOOLS = [
   ['/ai-model-pricing', 'Pricing & specs'],
   ['/ai-benchmarks', 'Benchmarks'],
   ['/ai-models/latest', 'Latest releases'],
-  ['/token-counter', 'Token counter'],
+  ['/token-counter', 'Cost calculator'],   // the name the nav and the page use (slop audit, 2026-12-23)
   ['/local-llm-vram-calculator', 'VRAM calculator'],
   ['/compare', 'Compare'],
   ['/ai-assistants', 'AI assistants'],
 ]
 
-/** `title` is [underlined part, rest], so the ink line sits where T02 puts it. */
-export function ToolMast({ id, current, title, meta, lead, updated, plate, notes = [] }) {
+/** `title` is [underlined part, rest], so the ink line sits where T02 puts it.
+ * `crumb` names the page in the breadcrumb when the title is a sentence
+ * (writing handover, 2026-12-22, 1C); without it the breadcrumb is the title. */
+export function ToolMast({ id, current, title, crumb, meta, lead, updated, plate, notes = [] }) {
   return (
     <section className="tpl-mx tpl-mx--tool" aria-labelledby={id}>
       <div className="tpl-mx__inner">
@@ -30,11 +32,11 @@ export function ToolMast({ id, current, title, meta, lead, updated, plate, notes
           <nav className="mib-breadcrumb" aria-label="Breadcrumb">
             <ol>
               <li><Link to="/ai-models">Models</Link></li>
-              <li><span aria-current="page">{title.join('')}</span></li>
+              <li><span aria-current="page">{crumb || title.join('')}</span></li>
             </ol>
           </nav>
           <h1 className="tpl-mx__title" id={id}>
-            <span className="mib-underline mib-underline--ink">{title[0]}</span>{title[1] || ''}
+            <span className="mib-underline">{title[0]}</span>{title[1] || ''}
           </h1>
           {meta && <p className="tpl-mx__meta">{meta}</p>}
           {lead && <p className="tpl-mx__lead">{lead}</p>}

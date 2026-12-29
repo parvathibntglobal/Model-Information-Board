@@ -60,9 +60,30 @@ GENERATION_URL = "https://openrouter.ai/api/v1/generation"
 BOARD_DSN_KEY = "VIDEO_ARTICLES_DATABASE_URL"
 
 
+#: The `.env` beside this repo: board_dsn's fallback, and where a hand run takes
+#: ENVIRONMENT from (environment_from_repo_env).
+REPO_ENV = ROOT / ".env"
+
+
 def board_dsn() -> str | None:
     """The board's address: the environment, else the `.env` beside this repo."""
-    return os.environ.get(BOARD_DSN_KEY) or dotenv_values(ROOT / ".env").get(BOARD_DSN_KEY)
+    return os.environ.get(BOARD_DSN_KEY) or dotenv_values(REPO_ENV).get(BOARD_DSN_KEY)
+
+
+def environment_from_repo_env() -> None:
+    """ENVIRONMENT from the repo's `.env` when the shell sets none, as a run has
+    it. board_dsn() may take the board's address from that `.env`, but the write
+    guard reads ENVIRONMENT only from the environment, so a hand --apply saw
+    "development" on a machine whose `.env` says staging and was refused, while
+    the same step after a job (port/run_job.py has read the lane's `.env`) was
+    not. #833 closed the same gap in sync_yt_video_articles.py. Only ENVIRONMENT
+    is taken, never over a shell value, and a `.env` saying development is still
+    refused."""
+    if os.environ.get("ENVIRONMENT"):
+        return
+    value = (dotenv_values(REPO_ENV).get("ENVIRONMENT") or "").strip()
+    if value:
+        os.environ["ENVIRONMENT"] = value
 
 
 def read_lines(path: pathlib.Path) -> tuple[list[dict], int]:
@@ -160,6 +181,7 @@ def main() -> None:
                     help="as port/run_job.py calls it: one line and nothing else when "
                          "the gate has recorded no call (by hand answers every request)")
     args = ap.parse_args()
+    environment_from_repo_env()
 
     rows, bad = read_lines(CALLS)
     if args.after_run and not rows and not bad:

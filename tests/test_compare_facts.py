@@ -88,7 +88,11 @@ def test_a_missing_figure_makes_no_difference(out):
 def test_more_writing_names_both_counts_and_is_not_a_better_model(out):
     alpha = out["apartAB"][0]
     point = next(p for p in alpha["points"] if p.startswith("More engineers"))
-    assert "40 people, against 12" in point and "not a better model" in point
+    # Since the slop audit (2026-12-23) the point no longer ends "- more writing,
+    # not a better model": it says what the count is ("have written about it"),
+    # and the page's list of limits says a bigger count is not a better model.
+    assert "40 people, against 12" in point and "have written about it" in point
+    assert not VERDICT.search(point), point
 
 
 def test_the_which_is_better_answer_shows_scores_with_their_counts(out):

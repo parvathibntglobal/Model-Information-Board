@@ -78,6 +78,10 @@ NOT_ADMIN_PANELS = {
     # Admin mounts `<KitePulseTag>`, which is not the file's name, so the tag walk
     # cannot see the file; tests/test_kite_pulse_mix.py checks every use.
     "KitePulseNote",
+    # The route to the Kite Pulse section (2026-12-22): a one-line note mounted
+    # by the assistants, picker and token counter pages, beside KP_HOME and
+    # KP_MAKER, which the masthead and colophon read. Public pages, not a panel.
+    "KitePulseRoute",
     # Two Board & content sections in one module (2026-11-02): AiBenchmarksPanel
     # and AiUpdatesPanel, each mounted by name in routes/Admin.jsx. The file's
     # own name is no component, so the tag walk cannot see it.
@@ -91,6 +95,14 @@ NOT_ADMIN_PANELS = {
     # The landing's models and comparisons as tabbed decks (2026-10-15):
     # mounted by routes/Landing.jsx, reading the published Models pages.
     "ModelsShowcase",
+    # The Discovered accounts page's Info view (2026-12-11, account discovery): mounted
+    # by routes/DiscoveredAccounts.jsx (a signed-in page, not an admin panel) behind its
+    # Info tab.
+    "DiscoveredAccountsInfo",
+    # The Discovered accounts page's Reddit communities list (2026-12-21, comm-3): mounted
+    # by routes/DiscoveredAccounts.jsx under its third list chip; a signed-in page, not
+    # an admin panel.
+    "DiscoveredCommunities",
     # The not-found page (SEO item 7): mounted by App.jsx's catch-all route and
     # by Board, Blogs and ModelDetail for a missing section, post or model.
     "NotFound",

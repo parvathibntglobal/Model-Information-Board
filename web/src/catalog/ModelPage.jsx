@@ -97,7 +97,7 @@ const shortName = (name) => String(name).split(': ').slice(-1)[0]
 function Title({ name }) {
   const w = name.match(/^(\S+)(\s.*)?$/)
   if (!w) return name
-  return <><span className="mib-underline mib-underline--ink">{w[1]}</span>{w[2] || ''}</>
+  return <><span className="mib-underline">{w[1]}</span>{w[2] || ''}</>
 }
 
 const NotStated =({ children = 'not stated' }) => <span className="tpl-ns">{children}</span>
@@ -148,7 +148,7 @@ function Split({ m, split }) {
   return (
     <div className="mb-model__split">
       <p className="tpl-figlabel">
-        <b>Fig. 1</b>All {total} reports on {m.name}, by what they found
+        All {total} reports on {m.name}, by what they found
         {both > 0 && `. ${both} found both working and problems, and count on each side`}
       </p>
       <SplitBar split={split} size="lg" showTotal />
@@ -181,11 +181,11 @@ function Voices({ m }) {
   if (!m.voices) {
     return (
       <aside className="mib-callout mib-callout--note" role="note">
-        <p className="mib-callout__label">No engineer voices yet</p>
+        <p className="mib-callout__label">No engineer reports yet</p>
         <p className="mib-callout__body">
           {m.in_registry
             ? 'We track this model and nobody we read has reported on it publicly.'
-            : 'This model is not yet one we collect reports for.'} That is an absence of reports, not a verdict.
+            : 'This model is not yet one we collect reports for.'} So there is nothing to judge it by yet.
         </p>
       </aside>
     )
@@ -196,7 +196,6 @@ function Voices({ m }) {
     <figure className="mib-ledger tpl-ledger">
       <div className="mib-ledger__head">
         <div className="mib-ledger__titles">
-          <span className="mib-ledger__num">Table 1</span>
           <p className="mib-ledger__title" id="mp-topics">What they reported it on</p>
           <p className="mib-ledger__dek">
             {all ? `All ${every.length}` : `The ${top.length} most reported of ${every.length}`} jobs, capabilities and metrics, by
@@ -219,7 +218,7 @@ function Voices({ m }) {
               const at = { section: SECTION_OF_KIND[a.kind], slug: a.slug }
               // EVERY COUNT OPENS ITS REPORTS (2026-10-21); a zero opens nothing.
               const side = (k) => (s[k] ? (
-                <FeedLink to={evidencePath(m.id, { ...at, polarity: k })} title={`Read the ${s[k]} ${k} reports on ${a.name}`}>{s[k]}</FeedLink>
+                <FeedLink to={evidencePath(m.id, { ...at, polarity: k })} title={`Read the ${s[k]} ${{ positive: 'working', negative: 'problem' }[k] || k} reports on ${a.name}`}>{s[k]}</FeedLink>
               ) : 0)
               return (
                 <tr key={`${a.kind}:${a.slug}`}>
@@ -377,7 +376,7 @@ function Lifecycle({ m }) {
             <span className="tpl-life__dot" aria-hidden="true" />
             <p className="tpl-life__date">Not announced</p>
             <p className="tpl-life__what">Retirement</p>
-            <p className="tpl-life__note">Neither OpenRouter nor our registry lists a date. That is not a promise it stays.</p>
+            <p className="tpl-life__note">Neither OpenRouter nor our model list gives a date. That is not a promise it stays.</p>
           </li>
         )}
       </ol>
@@ -473,7 +472,10 @@ function Workload({ m }) {
 function place(others, value, better) {
   if (value == null) return null
   const vals = others.filter((v) => v != null)
-  return { n: 1 + vals.filter((v) => (better === 'lower' ? v < value : v > value)).length, of: vals.length }
+  // `others` leaves this model out (peers), so the field it is ranked in is
+  // one larger: "#432 of 431" was printed for the dearest of 432 (writing
+  // handover, 2026-12-22).
+  return { n: 1 + vals.filter((v) => (better === 'lower' ? v < value : v > value)).length, of: vals.length + 1 }
 }
 
 /** The lead: one sentence per fact, each from a count or a measured value, and
@@ -485,13 +487,23 @@ function verdict(m, ctx) {
     out.push(`${m.voices} ${m.voices === 1 ? 'person has' : 'people have'} reported on ${m.name} in ${m.reports} ${m.reports === 1 ? 'post' : 'posts'}`
       + (s ? `: ${s.positive} reports of it working, ${s.negative} of problems and ${s.neutral} neutral.` : '.'))
   } else {
-    out.push(`No engineer has reported on ${m.name} yet; that is an absence of reports, not a verdict.`)
+    out.push(`No engineer has reported on ${m.name} yet, so there is nothing to judge it by.`)
   }
   if (m.price_state === 'free') out.push('OpenRouter lists it free.')
   else if (m.price_out > 0 && ctx.pricedOf) {
-    out.push(`Its output price, ${fmtUsd(m.price_out)} per million tokens, is lower than ${ctx.cheaperThan} of the ${ctx.pricedOf} other priced ${ctx.typeName} models.`)
+    // A ZERO IS SAID AS A SENTENCE, NOT AS "lower than 0 of 431" (writing
+    // handover, 2026-12-22): the count still shows, in words a reader can say.
+    out.push(`Its output price is ${fmtUsd(m.price_out)} per million tokens. `
+      + (ctx.cheaperThan
+        ? `${ctx.cheaperThan} of the ${ctx.pricedOf} other priced ${ctx.typeName} models cost more.`
+        : `None of the ${ctx.pricedOf} other priced ${ctx.typeName} models costs more.`))
   } else if (m.price_state === 'not_published') out.push('OpenRouter publishes no per-token price for it.')
-  if (m.context && ctx.ctxOf) out.push(`It takes ${fmtCtx(m.context)} tokens per request, more than ${ctx.smallerThan} of ${ctx.ctxOf}.`)
+  if (m.context && ctx.ctxOf) {
+    out.push(`It takes ${fmtCtx(m.context)} tokens per request. `
+      + (ctx.smallerThan
+        ? `${ctx.smallerThan} of the ${ctx.ctxOf} other models listed take fewer.`
+        : `None of the ${ctx.ctxOf} other models listed takes fewer.`))
+  }
   if (ctx.benchCount) out.push(`${ctx.benchCount} benchmark${ctx.benchCount === 1 ? ' lists' : 's list'} a public value for it.`)
   return out.join(' ')
 }
@@ -616,7 +628,7 @@ export default function ModelPage({ id }) {
                     <li><span aria-current="page">{m.id}</span></li>
                   </ol>
                 </nav>
-                <p className="tpl-callno"><span>Model file</span><b>{m.id}</b></p>
+                <p className="tpl-callno"><span>Model ID</span><b>{m.id}</b></p>
                 <h1 className="mib-masthead__title" id="mp-h1"><Title name={shortName(m.name)} /></h1>
                 <p className="mib-masthead__by">
                   by <Link to={`/ai-models?provider=${encodeURIComponent(m.provider)}`}>{m.provider_name}</Link>{' '}
@@ -646,7 +658,7 @@ export default function ModelPage({ id }) {
                   <div className="mib-databox__item">
                     <dt>Engineer reports</dt>
                     <dd className="mib-databox__value">{m.voices ? <>{m.voices}<a className="mib-fn" href="#mp-fn-1" aria-label="Note 1">1</a><small>{m.voices === 1 ? 'person' : 'people'}</small></> : 'None yet'}</dd>
-                    <dd className="mib-databox__sub">{m.voices ? `${m.reports} ${m.reports === 1 ? 'post' : 'posts'}` : 'an absence of reports, not a verdict'}</dd>
+                    <dd className="mib-databox__sub">{m.voices ? `${m.reports} ${m.reports === 1 ? 'post' : 'posts'}` : 'no reports yet'}</dd>
                   </div>
                   <div className="mib-databox__item">
                     <dt>Output · per 1M</dt>
@@ -665,13 +677,13 @@ export default function ModelPage({ id }) {
                   </div>
                 </dl>
                 <ol className="mib-footnotes">
-                  <li id="mp-fn-1"><sup>1</sup>Engineer reports, counted by person. See <a href="#reports">§1</a>.</li>
-                  <li id="mp-fn-2"><sup>2</sup>OpenRouter&apos;s listing and list prices. See <a href="#price">§{num('price')}</a>.</li>
-                  <li id="mp-fn-3"><sup>3</sup>As each source publishes it; not re-run here. See <a href="#benchmarks">§{num('benchmarks')}</a>.</li>
+                  <li id="mp-fn-1"><sup>1</sup>Engineer reports, counted by person. See <a href="#reports">Reports</a>.</li>
+                  <li id="mp-fn-2"><sup>2</sup>OpenRouter&apos;s listing and list prices. See <a href="#price">Price &amp; specs</a>.</li>
+                  <li id="mp-fn-3"><sup>3</sup>As each source publishes it; not re-run here. See <a href="#benchmarks">Benchmarks</a>.</li>
                 </ol>
                 <Freshness modelIds={[m.id]} />
               </div>
-              <aside className="mib-masthead__margin" aria-label="Notes on this file">
+              <aside className="mib-masthead__margin" aria-label="Notes">
                 <Plate svg={benchArt} tone="t3" num="Plate 1"
                        caption={m.voices ? `The bench. ${m.voices} ${m.voices === 1 ? 'engineer has' : 'engineers have'} written about ${m.name}, across ${m.reports} ${m.reports === 1 ? 'post' : 'posts'}.` : 'The bench.'} />
                 {ranks.length > 0 && (
@@ -680,10 +692,6 @@ export default function ModelPage({ id }) {
                     {ranks.map((r, i) => <span key={i}>{r}{i < ranks.length - 1 ? '; ' : '.'}</span>)}
                   </p>
                 )}
-                <p className="mib-note">
-                  <span className="mib-note__label">Counted, never scored</span>
-                  A voice is one person; a report is one post. No figure on this file is a score.
-                </p>
               </aside>
             </div>
           </div>
@@ -691,16 +699,16 @@ export default function ModelPage({ id }) {
 
         <div className="tpl-dossier__body">
           <nav className="mib-rail mib-rail--sticky mib-rail--auto" aria-label="Chapters">
-            <p className="mib-rail__title">In this file</p>
+            <p className="mib-rail__title">On this page</p>
             <ol>
-              {chapters.map(([k, label, count], i) => (
-                <li key={k}><a href={`#${k}`}><span className="mib-rail__num">§{i + 1}</span>{label}<span className="mib-rail__count">{count ?? ''}</span></a></li>
+              {chapters.map(([k, label, count]) => (
+                <li key={k}><a href={`#${k}`}>{label}<span className="mib-rail__count">{count ?? ''}</span></a></li>
               ))}
             </ol>
           </nav>
           <div className="tpl-dossier__chapters">
             <Chapter id="reports" num={num('reports')} label="Reports" count={cnt('reports')} title="What engineers report"
-                     dek="Counted by person: one engineer is one voice, however often they post. A count of reports, not a score.">
+                     dek="Each engineer is counted once, however often they post.">
               {m.voices > 0 && split && <Split m={m} split={split} />}
               <Voices m={m} />
               {/* What the AI communities we watch said, as a count (2026-12-01, PROPOSED);
@@ -713,7 +721,7 @@ export default function ModelPage({ id }) {
             </Chapter>
             <Tear />
             <Chapter id="evidence" num={num('evidence')} label="Evidence" count={cnt('evidence')} title="The reports behind the counts"
-                     dek="Newest first. Each is the extractor's reading of one post, with the post one click away.">
+                     dek="Newest first. Each line is our summary of one post, with the post one click away.">
               <div className="mb-model__parts"><EvidencePreview fixed={m} limit={hubRules?.feed_items || 6} /></div>
             </Chapter>
             <Chapter id="benchmarks" num={num('benchmarks')} label="Benchmarks" count={cnt('benchmarks')} title="On published benchmarks"
@@ -723,7 +731,7 @@ export default function ModelPage({ id }) {
             <Tear />
             {/* The short answer's "<model> pricing" (2026-10-22) lives on as this heading. */}
             <Chapter id="price" num={num('price')} label="Price & specs" title={`${m.name} pricing and specs`}
-                     dek="Printed from OpenRouter's listing. What engineers report it costing per task is in §1.">
+                     dek="Printed from OpenRouter's listing. What engineers report it costing per task is under Reports.">
               <PriceSpecs m={m} />
             </Chapter>
             <Chapter id="lifecycle" num={num('lifecycle')} label="Lifecycle" title="The dates to know before building on it">
@@ -802,7 +810,7 @@ export default function ModelPage({ id }) {
                 <div className="tpl-endnotes__cols">
                   <div>
                     <h3 className="tpl-sources__title">Notes</h3>
-                    <p className="tpl-sources__note">The figures marked 1, 2 and 3 at the top of this file.</p>
+                    <p className="tpl-sources__note">The figures marked 1, 2 and 3 at the top of this page.</p>
                     <ol className="mib-footnotes tpl-endnotes__fn">
                       <li><sup>1</sup>Engineer reports from every source this site reads, counted by person. A person who posts again is kept as evidence, not counted again.</li>
                       <li><sup>2</sup>OpenRouter&apos;s listing and list prices; a provider&apos;s own price can differ. &ldquo;Not stated&rdquo; means the listing does not say.</li>

@@ -9,7 +9,7 @@
 .lv-crumb a:hover{color:var(--text)}
 .lv-head{margin-bottom:var(--s3)}
 .lv-head h1{font-size:var(--fs-display);line-height:1.15;margin:6px 0 10px}
-.lv-kicker{font-size:var(--fs-label);text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
+.lv-kicker{font-size:13px;font-weight:600;color:var(--accent)}
 .lv-sub{font-size:var(--fs-body);color:var(--text-2);max-width:68ch}
 .lv-about{font-size:var(--fs-sm);color:var(--text-2);max-width:72ch;margin-top:8px}
 .lv-links{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px;font-size:var(--fs-sm)}

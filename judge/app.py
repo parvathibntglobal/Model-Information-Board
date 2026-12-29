@@ -5428,6 +5428,92 @@ def admin_lane_withdraw_item(kind: str, platform: str, target: str) -> dict:
     return {"target": target, "withdrawn": True}
 
 
+# ── THE LATEST DISCUSSIONS PAGE (PROPOSED 2026-12-21, feat/public-discussions) ──
+# The feeds choose which posts, a person picks each one here, and only an
+# official embed or an official source's title, author, date and link reaches
+# /ai-discussions (judge/feed_discussions.py; contract/feed_discussions.yaml and
+# contract/publication.yaml `discussions_page`). A pick, strike or withdrawal is
+# an API write, so it empties the public pages' cache and shows at once.
+
+_NO_DISCUSSIONS_TABLE = ("The latest discussions are not in this database yet: "
+                         "migration 20261221T1600_feed_discussion.sql has not run here.")
+
+
+def _discussions_read(fn) -> dict:
+    """Run one read; a missing table or a broken contract is said, never shown
+    as an empty page (rules 4 and 12)."""
+    import psycopg
+
+    from judge import feed_discussions
+
+    try:
+        cfg = feed_discussions.load()
+    except feed_discussions.NotConfigured as exc:
+        return {"items": [], "reason": f"Not configured: {exc}"}
+    try:
+        with _conn() as conn:
+            return {**fn(conn, cfg), "reason": None}
+    except psycopg.errors.UndefinedTable:
+        return {"items": [], "reason": _NO_DISCUSSIONS_TABLE}
+
+
+@app.get("/feed-discussions")
+def feed_discussions_page() -> dict:
+    """Public: the picked posts of the last `window_days`, newest first by the
+    post's own time, as embeds or official-source fields only; the one line of
+    counts (totals); when the feeds last read."""
+    from judge import feed_discussions
+    return _discussions_read(lambda conn, cfg: feed_discussions.public_view(conn, cfg))
+
+
+@app.get("/feed-discussions/rail")
+def feed_discussions_rail() -> dict:
+    """Public: the home page's rail, the newest `home_rail_count` picks."""
+    from judge import feed_discussions
+    return _discussions_read(lambda conn, cfg: feed_discussions.public_view(
+        conn, cfg, limit=cfg.home_rail_count))
+
+
+@app.get("/admin/feed-discussions")
+def admin_feed_discussions() -> dict:
+    """Admin -> Browser sources -> To do -> Feed picks: the candidates with the
+    selection's reason and excerpt (signed in only), and today's picks."""
+    from judge import feed_discussions, lane_admin_copy
+    days = lane_admin_copy.retention_days()
+    return _discussions_read(lambda conn, cfg: feed_discussions.admin_view(
+        conn, cfg, retention_days=days))
+
+
+class _DecideFeedDiscussion(BaseModel):
+    platform: str
+    post_id: str
+    action: str
+    by: str
+    note: str | None = None
+
+
+@app.post("/admin/feed-discussions/decisions")
+def admin_feed_discussions_decide(body: _DecideFeedDiscussion) -> dict:
+    """A person's pick, strike or withdrawal. Takes effect on the public page at
+    once: this write empties the public pages' cache."""
+    import psycopg
+
+    from judge import feed_discussions
+
+    try:
+        cfg = feed_discussions.load()
+    except feed_discussions.NotConfigured as exc:
+        raise HTTPException(status_code=503, detail=f"Not configured: {exc}") from exc
+    try:
+        with _conn() as conn:
+            return feed_discussions.decide(conn, cfg, body.platform, body.post_id, body.action,
+                                           by=body.by, note=body.note)
+    except feed_discussions.DecisionRefused as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except psycopg.errors.UndefinedTable:
+        raise HTTPException(status_code=503, detail=_NO_DISCUSSIONS_TABLE) from None
+
+
 @app.get("/admin/industry-blogs")
 @admin_cache.kept("industry-blogs", fresh=60, max_age=600)
 def admin_industry_blogs() -> dict:
@@ -5819,6 +5905,22 @@ def admin_industry_ai() -> dict:
         return industry_ai_admin(conn)
 
 
+@app.get("/admin/industry-ai/jev-hidden")
+def admin_industry_ai_jev_hidden(offset: int = 0, limit: int = 25) -> dict:
+    """Admin -> AI Watch: the kept posts Jev's hide rule leaves out of AI Watch's list
+    (Anooj's condition 3, #760), newest first, each with the confidence it was hidden
+    at. Carries post text (an excerpt, as AI Watch's own list does), so signed-in only
+    (an /admin route). Not cached: a person reads it to check a hide. See
+    judge/industry_ai/view.py jev_hidden_posts."""
+    from judge.industry_ai.view import BadFilter, jev_hidden_posts
+
+    try:
+        with _conn() as conn:
+            return jev_hidden_posts(conn, offset=offset, limit=limit)
+    except BadFilter as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/admin/industry-ai/runs/{run_id}/log")
 def admin_industry_ai_run_log(run_id: str) -> dict:
     """One AI Watch run's printed log (#769): Admin -> AI Watch, each run's "Log". Read
@@ -5832,6 +5934,130 @@ def admin_industry_ai_run_log(run_id: str) -> dict:
     if got is None:
         raise HTTPException(status_code=404, detail="no such AI Watch run")
     return got
+# ACCOUNT DISCOVERY (PROPOSED, feat/iai-account-discovery, Parvathi; rebuilt 2026-12-16):
+# keyword searches find accounts, code removes junk, one model rates what is left and a
+# person verifies each. Signed in (/admin routes). See judge/industry_ai/discovery_view.py.
+
+
+@app.get("/admin/account-discovery")
+def admin_account_discovery(source: str = "search") -> dict:
+    """Admin -> Account discovery: the runs (each with its log), what is set aside by
+    step and reason, and the account model's spend, of one source (the live searches,
+    or the kept keyword posts). The accounts are on /discovered-accounts."""
+    from judge.industry_ai.discovery_view import DecisionRefused, runs_view
+
+    try:
+        with _conn() as conn:
+            return runs_view(conn, source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/admin/discovered-accounts")
+def admin_discovered_accounts(source: str = "search") -> dict:
+    """The Discovered accounts page: accounts to review, verified and rejected, each
+    with the posts the model listed (counted), its reason and the evidence code took;
+    the Rated list (accounts rated `judge.rated_list_min` or more and not on To
+    review); and the audit list of set-asides, of one source (the live searches, or
+    the kept keyword posts). No rating or score is sent: code's rating only orders the
+    lists. See discovery_view.py accounts_view."""
+    from judge.industry_ai.discovery_view import DecisionRefused, accounts_view
+
+    try:
+        with _conn() as conn:
+            return accounts_view(conn, source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@app.get("/admin/discovered-communities")
+def admin_discovered_communities() -> dict:
+    """The Discovered accounts page's Reddit communities list (comm-3, discovery
+    only): every stored community with its search fields, tier, reasons, labels and
+    listing counts. Read only. See discovery_view.py communities_view."""
+    from judge.industry_ai.discovery_view import communities_view
+
+    with _conn() as conn:
+        return communities_view(conn)
+
+
+@app.get("/admin/discovered-accounts/info")
+def admin_discovered_accounts_info() -> dict:
+    """The Discovered accounts page's Info view: the steps, their settings and the
+    model's instructions, read from the contract as it stands. No database."""
+    from judge.industry_ai.discovery_view import info
+
+    return info()
+
+
+@app.get("/admin/account-discovery/log")
+def admin_account_discovery_log(run_id: str) -> dict:
+    """One run's transcript, logs/discovery-<run_id>.log, from this machine's file, as
+    the model fetch's log is read. 404 when this machine has no such file."""
+    import re as _re
+
+    from logging_setup import logs_dir
+
+    if not _re.fullmatch(r"disc-\d{8}T\d{6}-[0-9a-f]{6}", run_id):
+        raise HTTPException(status_code=400, detail="not a discovery run id")
+    path = logs_dir() / f"discovery-{run_id}.log"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="no log file for this run on this machine")
+    return {"run_id": run_id, "lines": path.read_text(encoding="utf-8").splitlines()}
+
+
+class DiscoveryDecision(BaseModel):
+    platform: str
+    account_id: str
+    action: str
+    reason: str | None = None
+    industry: str | None = None
+    # search (the live searches' accounts) | kept_posts (the kept keyword posts').
+    source: str = "search"
+
+
+@app.post("/admin/account-discovery/decide")
+def admin_account_discovery_decide(req: DiscoveryDecision,
+                                   authorization: str | None = Header(default=None)) -> dict:
+    """Verify or reject one account (verify may file it under another industry), or
+    record an audit reading of a set-aside. Every decision is an `iai_decision` row
+    naming who made it."""
+    from judge.industry_ai.discovery_view import DecisionRefused, decide
+
+    by = _signed_in_email(authorization)
+    try:
+        with _conn() as conn:
+            return decide(conn, platform=req.platform, account_id=req.account_id,
+                          action=req.action, by=by, reason=(req.reason or "").strip() or None,
+                          industry=(req.industry or "").strip() or None,
+                          source=req.source)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+class CommunityDecision(BaseModel):
+    name: str
+    action: str
+    reason: str | None = None
+    industry: str | None = None
+
+
+@app.post("/admin/discovered-communities/decide")
+def admin_discovered_communities_decide(req: CommunityDecision,
+                                        authorization: str | None = Header(default=None)) -> dict:
+    """Verify or reject one Reddit community on To review (verify may file it under
+    another industry). Every decision is an `iai_community_decision` row naming who
+    made it. Discovery only: a verified community is added to no list."""
+    from judge.industry_ai.discovery_view import DecisionRefused, decide_community
+
+    by = _signed_in_email(authorization)
+    try:
+        with _conn() as conn:
+            return decide_community(conn, name=req.name, action=req.action, by=by,
+                                    reason=(req.reason or "").strip() or None,
+                                    industry=(req.industry or "").strip() or None)
+    except DecisionRefused as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
 
 
 @app.get("/news/{item_id}")

@@ -288,8 +288,13 @@ def _run_job(job: str) -> Dict[str, Any]:
             # from src.keyword_monitoring_collector import KeywordMonitoringCollector
             # KeywordMonitoringCollector().collect()
             # New RapidAPI-based keyword search flow:
-            from src.services.rapidapi_search_client import run_keywords_via_rapidapi  # type: ignore
-            run_keywords_via_rapidapi()
+            # PORT FIX (ours, 2026-12-23): answer from the run's own result; it was
+            # thrown away, so a run whose every search failed answered SUCCESS.
+            from src.services.rapidapi_search_client import (  # type: ignore
+                keywords_job_result,
+                run_keywords_via_rapidapi,
+            )
+            return keywords_job_result(run_keywords_via_rapidapi(), started_at)
         elif j == "transcription":
             # Daily transcription job: scans DB and processes pending videos via local pipeline
             from src.jobs.transcription_cron import run_transcription_daily  # type: ignore

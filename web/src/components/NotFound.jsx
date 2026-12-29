@@ -67,7 +67,7 @@ export default function NotFound({ what, back }) {
               </ol>
             </nav>
             <h1 className="tpl-mx__title" id="h1-nf">
-              There is no {what || 'page'} at this <span className="mib-underline mib-underline--ink">address</span>
+              There is no {what || 'page'} at this <span className="mib-underline">address</span>
             </h1>
             <p className="tpl-mx__meta">Nothing on the board answers to <code className="mb-nf__path">{pathname}</code></p>
             <p className="tpl-mx__lead">

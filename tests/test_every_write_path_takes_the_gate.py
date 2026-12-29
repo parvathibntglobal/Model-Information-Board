@@ -55,6 +55,7 @@ SCRIPTS = ROOT / "scripts"
 #:   is accepted here only where the module has no write verb at all — if one
 #:   is added, the verb check below fails and the waiver has to be revisited.
 READ_ONLY: dict[str, str] = {
+    "discovery_handcheck.py": "measures discovery steps against hand labels; no write verb",
     "measure_iai_kind_read.py": "measures stage 7's answers against code and hand types; "
                                 "reads iai_kind_read and iai_item only, no write verb",
     "_blob_presence_check.py": "counts blobs present in the raw store; no write verb",

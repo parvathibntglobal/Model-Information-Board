@@ -276,7 +276,7 @@ export default function PriceChanges() {
                 <li aria-current="page">Price changelog</li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-pc">Price <span className="mib-underline mib-underline--ink">changelog</span></h1>
+            <h1 className="tpl-mx__title" id="h1-pc">Price <span className="mib-underline">changelog</span></h1>
             <p className="tpl-mx__meta">
               {data && <>{plural(data.counts.changes, 'change', 'changes')} in {data.window_days} days · </>}
               OpenRouter list price, USD per 1M tokens · signed-in page
@@ -347,8 +347,7 @@ export default function PriceChanges() {
                 Counted over the registry&apos;s {data.population.models_with_history.toLocaleString('en-GB')} models with
                 price history (of {data.population.registry_models.toLocaleString('en-GB')} registry models). The rest of
                 the catalogue keeps only current prices, so its changes are not here.
-                {data.newest_poll_at && <> Newest poll: {fmtSeen(data.newest_poll_at)}.</>} A zero is printed in grey,
-                not hidden.
+                {data.newest_poll_at && <> Prices last read {fmtSeen(data.newest_poll_at)}.</>}
               </p>
             </section>
 
@@ -425,7 +424,7 @@ export default function PriceChanges() {
                 <p className="tpl-nores__p">No change matches these filters in the last {data.window_days} days.</p>
               ) : (
                 <figure className="tpl-fig">
-                  <p className="tpl-figlabel"><b>Table 1</b>{showing.label}, newest first</p>
+                  <p className="tpl-figlabel">{showing.label}, newest first</p>
                   <div className="tpl-tablewrap mib-table-scroll" role="region" aria-label="Price changes" tabIndex={0}>
                     <table className="mib-table tpl-pc">
                       <thead>

@@ -145,7 +145,6 @@ export default function Scatter({ axes, catalog, minValues }) {
       <figure className="mib-chart tpl-scatter">
         <div className="mib-chart__head">
           <div>
-            <span className="mib-chart__num">Fig. 1</span>
             <p className="mib-chart__title" id="sc-t">Price against {axis.label}</p>
             <p className="mib-chart__dek">
               {pts.length} of {values.length} models on {board.label} have a price
@@ -261,7 +260,7 @@ export default function Scatter({ axes, catalog, minValues }) {
           </div>
         </div>
         <figcaption>
-          <b>Fig. 1</b> Scores as {board.label} publishes them, not re-run here. Price is OpenRouter&apos;s output list price. The price axis is
+          Scores as {board.label} publishes them, not re-run here. Price is OpenRouter&apos;s output list price. The price axis is
           logarithmic{y0 > 0 ? `; the score axis starts at ${y0}, not zero, so the spread is visible` : ''}.
         </figcaption>
       </figure>

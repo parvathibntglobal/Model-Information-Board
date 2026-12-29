@@ -81,6 +81,7 @@ const ContentWorkspace = page(() => import('./routes/ContentWorkspace'))
 const Keywords = page(() => import('./routes/Keywords'))
 const PriceChanges = page(() => import('./routes/PriceChanges'))
 const AIWatch = page(() => import('./routes/AIWatch'))
+const DiscoveredAccounts = page(() => import('./routes/DiscoveredAccounts'))
 const News = page(() => import('./routes/News'))
 const NewsStory = page(() => import('./routes/NewsStory'))
 const Updates = page(() => import('./routes/Updates'))
@@ -90,7 +91,10 @@ const NewsStoryGroup = page(() => import('./routes/NewsStoryGroup'))
 const NewsReport = page(() => import('./routes/NewsReport'))
 const ModelsHub = page(() => import('./routes/ModelsHub'))
 const CommunityTrends = page(() => import('./routes/CommunityTrends'))
+const FeedDiscussions = page(() => import('./routes/FeedDiscussions'))
 const KitePulse = page(() => import('./kitepulse/site-preview/KitePulseSite'))
+const ClaudeCodeForTeams = page(() => import('./routes/ClaudeCodeForTeams'))
+const CodexForTeams = page(() => import('./routes/CodexForTeams'))
 // THE DESIGN LIBRARY'S FRAME (2026-12-11): masthead, footer and the library's
 // CSS. Since 2026-12-14 (anooj) every page wears its masthead and footer; the
 // pages design/pages.js names wear the library inside as well (`design`).
@@ -223,6 +227,9 @@ export default function App() {
               AI communities we watch name; a term has its own address. */}
           <Route path="/ai-community" element={<CommunityTrends />} />
           <Route path="/ai-community/:key" element={<CommunityTrends />} />
+          {/* THE LATEST DISCUSSIONS (2026-12-21, PROPOSED): public, posts a person
+              picked from the browser feeds' selection, embeds or official titles only. */}
+          <Route path="/ai-discussions" element={<FeedDiscussions />} />
           <Route path="/models"     element={<Require session={session}><Models /></Require>} />
           {/* BEFORE `/models/*`, and outside it. The comparison is entered from
               the models list. A model id contains a slash
@@ -241,6 +248,11 @@ export default function App() {
               same reason as /compare - `/models/*` is a model id. */}
           <Route path="/token-counter" element={<TokenCounter />} />
           <Route path="/local-llm-vram-calculator" element={<VramCalculator />} />
+          {/* ONE PAGE PER AI CODING TOOL KITE PULSE READS (writing handover item
+              23; anooj, 2026-12-22): public, on the board's own frame - not
+              under /kite-pulse/*, which is the signed-in product preview. */}
+          <Route path="/claude-code-for-teams" element={<ClaudeCodeForTeams />} />
+          <Route path="/codex-for-teams" element={<CodexForTeams />} />
           {/* Public: the Benchmarks table's values, one model at a time; the
               model's id is the rest of the address (2026-10-30). */}
           <Route path="/ai-benchmarks/*" element={<BenchmarkCharts />} />
@@ -255,6 +267,8 @@ export default function App() {
               AI Watch's Mentions tab, the industry picked where one was named. */}
           <Route path="/ai-in-industries" element={<Navigate to="/ai-watch?tab=mentions" replace />} />
           <Route path="/ai-in-industries/:key" element={<IndustryMoved />} />
+          {/* PROPOSED (feat/iai-account-discovery, 2026-12-11): accounts the keyword searches found for AI Watch, approved one by one. */}
+          <Route path="/discovered-accounts" element={<Require session={session}><DiscoveredAccounts /></Require>} />
           {/* 2026-11-24 (Parvathi): the news list is public as the "General AI news"
               tab of AI updates; /news stays signed in, the same list plus what is
               for the team - each source's last read and its error text. A story's

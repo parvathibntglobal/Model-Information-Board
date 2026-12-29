@@ -102,14 +102,14 @@ export function Period({ w, modelId, column }) {
       {column ? (
         <p className="lv-split">
           <span className="lv-pos">{column.positive} working</span>
-          <span className="lv-neg">{column.negative} problems</span>
+          <span className="lv-neg">{column.negative} {column.negative === 1 ? 'problem' : 'problems'}</span>
           <span>{column.neutral} neutral</span>
           {column.both > 0 && <span>{column.both} said both, counted on each side</span>}
         </p>
       ) : (
         <p className="lv-split">
           <span className="lv-pos">{p.positive.posts} working</span>
-          <span className="lv-neg">{p.negative.posts} problems</span>
+          <span className="lv-neg">{p.negative.posts} {p.negative.posts === 1 ? 'problem' : 'problems'}</span>
           <span>{p.neutral.posts} neutral</span>
         </p>
       )}

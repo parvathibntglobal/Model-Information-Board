@@ -50,8 +50,8 @@ export default function Releases({ releases, catalog, error }) {
     <div className="mb-rel">
       <h3 className="mb-hub__h3" id="sr-h">Release dates, newest first</h3>
       <p className="mb-rel__dek">
-        {n(dated.length, 'model', 'models')} of the {total} in our registry have a release date: the day OpenRouter
-        listed it, as our registry poll read it. A maker can announce a model before then.
+        {n(dated.length, 'model', 'models')} of the {total} in our model list have a release date: the day OpenRouter
+        listed it. A maker can announce a model before then.
       </p>
       <ol className="mb-rel__months">
         {shown.map(([ym, ms]) => (

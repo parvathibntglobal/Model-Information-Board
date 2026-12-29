@@ -15,7 +15,8 @@ STYLE = [
     "paragraphs: 9 of 24 open with 'the'; reopen at least 1 of these differently: ...",
     "vocabulary: 'whether' used 3 times (at most 2); rewrite 1 of these without it: ...",
     "vocabulary: the stock phrase 'not proof that' is refused; say it another way",
-    "rhythm: 11 of 33 longer paragraphs have a sentence of 8 words or fewer",
+    "contrasts: 5 \"X, not Y\" sentences (at most 2); say what the thing is and stop in: ...",
+    "punchlines: 2 paragraphs end on two short sentences (at most 1); make each one ...",
     "sentences: the median is 16 words; keep it at 15 or under",
     "sections[2].paragraphs[1]: a sentence of 37 words (limit 30); split it: ...",
     "the post reads as 1767 words (~8 min); write 1,850 to 3,450",
@@ -34,6 +35,7 @@ INTEGRITY = [
     "sections[0].paragraphs[0]: counts people or reports: '2 threads'",
     "sections[0].paragraphs[0]: a score out of 10 or 100: '8/10'",
     "a message nobody has classified yet",
+    "faq: needs 1 to 3 questions, has 0",
 ]
 
 

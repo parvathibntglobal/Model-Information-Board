@@ -13,7 +13,7 @@ import { sourceName } from '../sourceName.js'
 import { isGuide, isMigrationGuide, isOfficialGuide } from '../blogs/guideKinds.js'
 import { currentTheme } from '../theme.js'
 import { fmtDayUtc } from '../dates.js'
-import { kpNoteHtml, kpTagHtml } from '../kitePulseNote.js'
+import { kpLinkHtml, kpNoteHtml, kpTagHtml } from '../kitePulseNote.js'
 
 // ── ESCAPING, WHICH THIS FILE DID NOT HAVE ─────────────────────────────────
 // Every builder below returns an HTML STRING and BoardView renders it through
@@ -74,7 +74,7 @@ const byS = (arr,s) => arr.find(x=>x.slug===s);
 // single report". Worse, 'verified' is already this codebase's word for
 // `quote_verified`, a span that matched its source text; reusing it for "two
 // or more people said so" overloaded the one term that has to stay precise.
-const ST = {v:['ev-v','corroborated'], c:['ev-c','contested'], s:['ev-n','one voice'],
+const ST = {v:['ev-v','corroborated'], c:['ev-c','contested'], s:['ev-n','one engineer'],
             n:['ev-n','not discussed']};
 // A state we were not given renders as 'not discussed' rather than throwing:
 // an unknown state is an absence, and absence is a real value on this board.
@@ -178,7 +178,7 @@ function listIntro(item){
       + ` says both is counted under each and the row says so.`
     : '';
   const head = `${n} model${n===1?'':'s'}, named in ≥${rep} report${rep===1?'':'s'}`
-    + ` by ${voi} voice${voi===1?'':'s'}.`;
+    + ` by ${voi} engineer${voi===1?'':'s'}.`;
   // ⚠ THE ORDERING SENTENCE IS LOAD-BEARING. It said "ordered by report count,
   //   which is a count and not a score" until 2026-09-25, and that stopped
   //   being true when the first sort key became a threshold on a polarity
@@ -211,8 +211,8 @@ function listIntro(item){
     + ` for less than the same record on many, so two reports of it working, with none`
     + ` against, sit below six of six. The other two groups are ordered by report count.`
     + ` No score is shown: each row shows its counts. A model enters the first group on a`
-    + ` single positive report, however many problem reports it also has. Positive and`
-    + ` negative are the extractor’s reading of each quote, so one mislabelled report`
+    + ` single working report, however many problem reports it also has. Working and`
+    + ` problems are the extractor’s reading of each quote, so one mislabelled report`
     + ` can move a model.${split} Open one to read every report it holds.`;
 }
 
@@ -727,7 +727,7 @@ function statLine(j){
   const groups = [['working','reported working'],['neutral','only neutral'],['problems','reported problems']]
     .filter(([k]) => by[k]).map(([k, label]) => `${by[k]} ${label}`);
   return `<p class="statline"><span>${n} model${n===1?'':'s'} · ≥${rep} report${rep===1?'':'s'}`
-    + ` · ${voi} voice${voi===1?'':'s'}</span>${groups.length ? `<span>${groups.join(' · ')}</span>` : ''}</p>`;
+    + ` · ${voi} engineer${voi===1?'':'s'}</span>${groups.length ? `<span>${groups.join(' · ')}</span>` : ''}</p>`;
 }
 
 /** How every job's or capability's list is ordered, ONCE, beside the cards on
@@ -754,8 +754,8 @@ function orderPanel(noun){
       first, and a record built on few reports counts for less than the same record on many.
       The other two groups are ordered by report count.</p>
       <p>No score is shown: each row shows its counts. A model enters the first group on a
-      single positive report, however many problem reports it also has.</p>
-      <p class="fine">Positive and negative are the extractor’s reading of each quote, so one
+      single working report, however many problem reports it also has.</p>
+      <p class="fine">Working and problems are the extractor’s reading of each quote, so one
       mislabelled report can move a model. A report that says both is counted under each.
       Report counts are floors (≥).</p>
       <p class="fine">Open a ${noun}, then a model, to read every report it holds.</p>
@@ -1139,9 +1139,19 @@ function publishedOn(p){
 // is still true (the read time) stays; the date and the review state are read
 // from `published_at` and the review, the same fields the footer uses.
 const META_DATE = /^\d{1,2} [A-Za-z]+ \d{4}$/;
+// WHAT CODE CHECKED, WHEN THE POST DID NOT RECORD ITS OWN LIST (writing
+// handover, 2026-12-22). Hand-written posts (Claude Code, since 2026-10-16)
+// carry no `provenance.checks`, and the footer printed "checked in code: not
+// recorded" - a claim taken back in the same sentence. Every stored post went
+// through the ingest checks this names (generate_sample_blogs.py refuses a
+// draft that fails them), the same claim the blog index makes for all posts.
+const CHECKED_AT_INGEST = 'every quote matched against its source text, and every figure against the source or our model list';
 function byline(p){
   const meta = (p.meta || []).map(String);
-  const kept = meta.filter(m => !META_DATE.test(m.trim()) && !/^Draft\b/.test(m.trim()));
+  // The generator's "~N min read" is dropped too (writing handover, 2026-12-22):
+  // the post page shows the reading time counted from the words on the page,
+  // and two times a minute apart on one page read as a mistake.
+  const kept = meta.filter(m => !META_DATE.test(m.trim()) && !/^Draft\b/.test(m.trim()) && !/min read$/.test(m.trim()));
   const review = reviewOf(p);
   // A draft has no publication date: it keeps the date it was written, as before.
   const when = publishedOn(p) || meta.filter(m => META_DATE.test(m.trim())).map(m => `<span>${esc(m)}</span>`).join('');
@@ -1220,8 +1230,8 @@ function vBlogs(){
       <p class="es-dek">Long-form engineering essays on running frontier models in real systems — the failure
       modes, the architecture that contains them, and the economics that decide what is worth building.</p></header>
     ${posts.length ? `<div class="es-draft">${posts.every(x=>reviewOf(x)==='approved')
-      ? '<b>Approved by the team, not yet published outside it.</b>'
-      : '<b>Drafts for team review.</b>'} Written by a language model - since 16 October 2026 by Claude Code -
+      ? ''
+      : '<b>Drafts for team review.</b> '}Written by a language model - since 16 October 2026 by Claude Code -
       from engineers' public reports and published research, and checked in code: every quote is matched against
       its source text, and every figure against the source or the price registry. Pictures are labelled with how
       they were made.${posts.every(x=>reviewOf(x)==='approved')
@@ -1506,17 +1516,20 @@ function visualBlock(v){
     const bars = (v.bars||[]).filter(b => Number.isFinite(Number(b.value)));
     if(!bars.length) return '';
     const max = Math.max(...bars.map(b => Number(b.value))) || 1;
-    const row = 30, labelW = 38, h = bars.length * row + 8;
+    // Each label on its own line above its bar (slop audit, 2026-12-23): beside
+    // the bar, a long label ran into it on a phone. One user unit is one pixel
+    // (no viewBox), so text keeps its shape at every width; bars use % widths.
+    const row = 44, h = bars.length * row + 4;
     const fmt = n => { const x = Number(n); return Number.isInteger(x) ? x.toLocaleString('en-US') : String(x); };
     const svg = bars.map((b, i) => {
-      const w = Math.max(0.5, (Number(b.value) / max) * (96 - labelW - 14));
-      const y = i * row + 6;
-      return `<text x="0" y="${y + 15}" class="lbl">${esc(String(b.label).replace(/[«»]/g,''))}</text>`
-        + `<rect x="${labelW}%" y="${y + 3}" width="${w}%" height="18" rx="4" class="bar"/>`
-        + `<text x="${labelW + w + 1}%" y="${y + 16}" class="val">${esc(fmt(b.value))}</text>`;
+      const w = Math.max(0.5, (Number(b.value) / max) * 80);
+      const y = i * row;
+      return `<text x="0" y="${y + 14}" class="lbl">${esc(String(b.label).replace(/[«»]/g,''))}</text>`
+        + `<rect x="0" y="${y + 21}" width="${w}%" height="16" rx="3" class="bar"/>`
+        + `<text x="${w + 1.5}%" y="${y + 34}" class="val">${esc(fmt(b.value))}</text>`;
     }).join('');
     return `<figure class="es-fig es-fig-chart"><div class="unit">${esc(v.unit || '')}</div>
-      <svg viewBox="0 0 100 ${h}" preserveAspectRatio="none" width="100%" height="${h}" role="img" aria-label="${esc(String(v.caption||'Chart').replace(/[«»]/g,''))}">${svg}</svg>${cap}</figure>`;
+      <svg width="100%" height="${h}" role="img" aria-label="${esc(String(v.caption||'Chart').replace(/[«»]/g,''))}">${svg}</svg>${cap}</figure>`;
   }
   if(v.kind === 'diagram'){
     const steps = (v.steps||[]).map((st, i) => `<li><span class="n">${i + 1}</span><span>${essayText(st)}</span></li>`).join('');
@@ -1616,10 +1629,26 @@ function vsNames(p){
   return m.length === 2 ? m : [];
 }
 
-function sectionHtml(s, label, n, after = ''){
+// NUMBERED ONLY WHERE THE ORDER IS REAL (writing handover, 2026-12-22): a
+// runbook's steps are done in order, so they keep "Step 3"; "Idea 3", "Rule 2"
+// and "Reality 4" numbered sections a reader need not take in order, so a
+// plain section number is dropped there. A Kite Pulse closing section is
+// never numbered: it is not one of the post's steps.
+const ORDERED = new Set(['Step']);
+// A Kite Pulse closing section is the one whose heading names the product:
+// the checker refuses the name anywhere else in a post (kite_pulse_mix).
+const isKpSection = (s) => /kite pulse/i.test(
+  typeof s.head.text === 'string' ? s.head.text : JSON.stringify(s.head.text || ''));
+function sectionHtml(s, label, n, after = '', ordered = false){
   const h = { ...s.head };
-  if(label && /^\d+$/.test(h.num || '')) h.num = `${label} ${n}`;
-  return essayBlock(['h2', h]) + after + s.blocks.map(essayBlock).join('');
+  const kp = isKpSection(s);
+  if(/^\d+$/.test(h.num || '')){
+    h.num = (ordered && label && ORDERED.has(label) && !kp) ? `${label} ${n}` : '';
+  }
+  // ITS LINK (slop audit, 2026-12-23): the section names Kite Pulse and gave
+  // a reader nowhere to click. Added here, not stored, so every post that
+  // ends on Kite Pulse gets it, old and new.
+  return essayBlock(['h2', h]) + after + s.blocks.map(essayBlock).join('') + (kp ? kpLinkHtml() : '');
 }
 
 // ── the tools: clickable versions of the matrix and the tree ──────────────
@@ -1873,8 +1902,8 @@ function sheetCard(r, text, asOf){
   const price = String(r.pin).startsWith('$') && String(r.pout).startsWith('$')
     ? `${r.pin} in · ${r.pout} out per 1M tokens${asOf ? ` (list price, ${asOf})` : ''}` : 'No list price published';
   return `<span class="es-ent off" tabindex="0">${text}<span class="es-pop" role="tooltip"><b>${esc(r.name)}</b>`
-    + `<span>${esc(loaded ? 'Not in the model registry here: no reports are collected for it yet.'
-      : 'The board model list did not load, so whether it is in the registry is unknown.')}</span>`
+    + `<span>${esc(loaded ? 'Not in our model list: no reports are collected for it yet.'
+      : 'Our model list did not load, so whether it is listed is unknown.')}</span>`
     + `<span>${esc(price)}</span></span></span>`;
 }
 function interactivize(html, p, rows = []){
@@ -1889,13 +1918,18 @@ function interactivize(html, p, rows = []){
   // A pair first, then a single name, in ONE pass, so a link is never drawn
   // inside another one.
   const rx = pat ? new RegExp(`(${pat})${VS}(${pat})|(${pat})`, 'gi') : null;
+  // A NAME IS WRITTEN WITH A CAPITAL OR A DIGIT (slop audit, 2026-12-23): the
+  // match ignores case so "GPT-6" and "gpt-6" both link, but an all-lowercase
+  // word with no digit is ordinary English - "catch" in a sentence is not the
+  // assistant named Catch. A missed link costs a click; a wrong one misleads.
+  const plainWord = (s) => !/[A-Z0-9]/.test(s);
   const one = (m0) => {
     const k = nameKey(m0);
-    if(seen.has(k) || !(byKey.has(k) || extra.has(k))) return m0;
+    if(plainWord(m0) || seen.has(k) || !(byKey.has(k) || extra.has(k))) return m0;
     seen.add(k);
     return byKey.has(k) ? modelCard(byKey.get(k), m0) : sheetCard(extra.get(k), m0, asOf);
   };
-  const priceTip = esc(`List price from the model registry when this post was generated`
+  const priceTip = esc(`List price from our model list when this post was generated`
     + `${asOf ? ` (${asOf})` : ''}. Hover the model name for today's price.`);
   // A <label> is skipped like a heading: a link inside a filter pill or a
   // checkbox would navigate instead of toggling.
@@ -1927,7 +1961,7 @@ function interactivize(html, p, rows = []){
       const ma = byKey.get(nameKey(a)), mb = byKey.get(nameKey(b));
       // Every pair is linked, even after its names were linked once in the
       // paragraph: the comparison is a different page from either model's.
-      if(ma && mb && ma !== mb && ma.canonical_id && mb.canonical_id){
+      if(ma && mb && ma !== mb && ma.canonical_id && mb.canonical_id && !plainWord(a) && !plainWord(b)){
         seen.add(nameKey(a)); seen.add(nameKey(b));
         return compareLink(ma, mb, m0);
       }
@@ -1996,7 +2030,7 @@ function vPost(slug, frame){
     secHtml = [`<div class="es-qgrid">${secs.map((s, i) =>
       `<details class="es-qtile"${s.head.id ? ` id="es-${esc(s.head.id)}"` : ''}${i === 0 ? ' open' : ''}>`
       + `<summary><span class="n">${pad2(i + 1)}</span><span>${essayText(s.head.text)}</span></summary>`
-      + `${s.blocks.map(essayBlock).join('')}</details>`).join('')}</div>`];
+      + `${s.blocks.map(essayBlock).join('')}${isKpSection(s) ? kpLinkHtml() : ''}</details>`).join('')}</div>`];
   } else if(L === 'versus'){
     // A question card: the answer paragraph shows, the reasoning folds.
     secHtml = secs.map((s, i) => {
@@ -2012,7 +2046,7 @@ function vPost(slug, frame){
     });
   } else if(L === 'runbook'){
     secHtml = secs.map((s, i) => `<section class="es-step">${sectionHtml(s, conf.label, i + 1,
-      '<label class="es-tick"><input type="checkbox" class="es-done">Mark this step done</label>')}</section>`);
+      '<label class="es-tick"><input type="checkbox" class="es-done">Mark this step done</label>', true)}</section>`);
   } else {
     // Arrangement B sets each section as a spread: its heading in a left
     // column beside the text, on a wide screen.
@@ -2102,7 +2136,12 @@ function vPost(slug, frame){
 
   // READING TIME, COUNTED: the words on the page at 230 a minute. One mode
   // only since 2026-10-13 - the skim/full toggle is gone with the skim lines.
-  const mins = Math.max(1, Math.round(wordsIn(main) / 230));
+  // ONE READING TIME (slop audit, 2026-12-23): the card shows the generator's
+  // stored `read` (the post's own words, ceiling at 230 a minute), so the page
+  // shows the same figure; a guide's card said 11 and its page 15, because the
+  // page also counted its boxes, source cards and labels. Counted here only
+  // for a post stored without one.
+  const mins = Number(p.read) > 0 ? Number(p.read) : Math.max(1, Math.ceil(wordsIn(main) / 230));
   // INTERACTIVE BY DEFAULT since 2026-10-06; a post can still opt out.
   if(p.interactive !== false) main = interactivize(main, p, rows);
   const mode = `<div class="es-mode"><span class="es-readtime">${mins} min read</span>
@@ -2153,11 +2192,14 @@ function vPost(slug, frame){
       .concat(parts.matrix ? [['es-matrix', parts.matrix.head.text]] : [], parts.tree ? [['es-decision', 'Decision tree']] : [])
       .map(([id, t], i) => `<li><a href="#${esc(id)}" data-toc="${esc(id)}"><span class="mib-rail__num">${pad2(i + 1)}</span>${essayText(t)}</a></li>`).join('');
     const relT = (DB.posts || []).filter(q => q.slug !== p.slug)
-      .map(q => ({ q, shared: (q.tags || []).filter(t => own.has(t)).length, same: q.tag === p.tag }))
+      .map(q => { const both = (q.tags || []).filter(t => own.has(t)); return { q, both, shared: both.length, same: q.tag === p.tag }; })
       .filter(x => x.shared > 0 || x.same)
       .sort((a, b) => (b.shared - a.shared) || (b.same - a.same) || a.q.title.localeCompare(b.q.title))
       .slice(0, 4)
-      .map(({ q, shared }) => `<li><a${goAttrs(`post:${q.slug}`)}><span>${shared ? 'Same model' : esc(q.kicker || q.tag)}</span>${esc(q.title)}${kpTagHtml(q)}</a></li>`).join('');
+      // The label names the tag the two posts share (slop audit, 2026-12-23):
+      // tags hold models AND topics ("Cost", "Routing"), so "Same model" was
+      // wrong on every post linked by a topic.
+      .map(({ q, both }) => `<li><a${goAttrs(`post:${q.slug}`)}><span>${esc(both.length ? both[0] : (q.kicker || q.tag))}</span>${esc(q.title)}${kpTagHtml(q)}</a></li>`).join('');
     const sheetT = rows.length ? `<section class="tpl-railcard" aria-labelledby="es-ps"><h2 class="tpl-railcard__title" id="es-ps">Price sheet${asOf ? ` · ${esc(asOf)}` : ''}</h2>
       <table class="mib-table tpl-pricesheet"><thead><tr><th scope="col"><span class="mib-sr-only">Model</span></th><th scope="col">In</th><th scope="col">Out</th></tr></thead><tbody>${rows.map(r =>
       `<tr><th scope="row">${esc(r.name)}</th><td>${esc(r.pin)}</td><td>${esc(r.pout)}</td></tr>`).join('')}</tbody></table>
@@ -2195,12 +2237,12 @@ function vPost(slug, frame){
           ${sourcesT}
           <footer class="mb-post__foot">
             <p>Written by <code>${esc(pv.model)}</code>${pv.generated_at ? ` on ${esc(String(pv.generated_at).slice(0, 10))}` : ''}
-            from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks || 'not recorded')}.
+            from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks || CHECKED_AT_INGEST)}.
             ${reviewOf(p) === 'approved'
               ? `Read and approved by a person on the team${p.published_at ? ` on ${esc(day(p.published_at))}` : ''}.`
               : reviewOf(p) === 'rejected' ? '<b>Rejected in review.</b>' : '<b>Not yet reviewed by a person.</b>'}
             ${isOfficialGuide(p) ? 'Code is copied from the official source named under it, at the version stamped at the top.' : 'Code samples are illustrative patterns.'} Prices are published list prices. No model is scored or ranked.</p>
-            <p>${reviewOf(p) === 'approved' ? 'Approved by the team; not yet published outside it.' : 'Draft — not for external publication.'}</p>
+            ${reviewOf(p) === 'approved' ? '' : '<p>Draft: not for publication outside the team.</p>'}
           </footer>
         </div>
         <aside class="tpl-blog__rail" aria-label="Side rail">
@@ -2227,13 +2269,12 @@ function vPost(slug, frame){
         ${sourcesBlock(p)}
         <footer class="es-foot">
           <p>Written by <code>${esc(pv.model)}</code>${pv.generated_at?` on ${esc(String(pv.generated_at).slice(0,10))}`:''}
-          from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks||'not recorded')}.
+          from ${isOfficialGuide(p) ? "the providers' official sources and engineers' public discussions" : "engineers' public discussions"}, then checked in code: ${esc(pv.checks || CHECKED_AT_INGEST)}.
           ${reviewOf(p)==='approved'
             ? `Read and approved by a person on the team${p.published_at?` on ${esc(day(p.published_at))}`:''}.`
             : reviewOf(p)==='rejected' ? '<b>Rejected in review.</b>' : '<b>Not yet reviewed by a person.</b>'}
           ${isOfficialGuide(p) ? 'Code is copied from the official source named under it, at the version stamped at the top.' : 'Code samples are illustrative patterns.'} Prices are published list prices. No model is scored or ranked.</p>
-          <p>${reviewOf(p)==='approved' ? 'Approved by the team; not yet published outside it.'
-            : 'Draft — not for external publication.'}</p>
+          ${reviewOf(p) === 'approved' ? '' : '<p>Draft: not for publication outside the team.</p>'}
         </footer>
       </article>
       <aside class="es-side">

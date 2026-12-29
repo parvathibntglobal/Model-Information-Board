@@ -78,7 +78,7 @@ export default function IndustryHub() {
                 <li><span aria-current="page">AI in industries</span></li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="ih-title">AI in <span className="mib-underline mib-underline--ink">industries</span></h1>
+            <h1 className="tpl-mx__title" id="ih-title">AI in <span className="mib-underline">industries</span></h1>
             <p className="tpl-mx__meta">
               {live ? `${domains.length} industries and roles · ${total ? `${stories(total)} in ${withStories}` : 'no stories approved yet'}` : 'Reading the industries…'}
             </p>

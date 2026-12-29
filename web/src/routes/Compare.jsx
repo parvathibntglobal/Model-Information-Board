@@ -97,7 +97,8 @@ export default function Compare() {
   //: urgent than a list nobody has asked for yet.
   const [roster, setRoster] = useState(null)
   // PER-PAGE <head> (seo/pages.js): names once the comparison has loaded.
-  useHead(compareHead(ids, (state.data?.models || []).map((m) => m.display_name)))
+  useHead(compareHead(ids, (state.data?.models || []).map((m) => m.display_name),
+    (state.data?.models || []).map((m) => m.provider)))
   // Each model's catalogue entry and benchmark scores, and the catalogue, for
   // the sections beyond the reports (compare/PairSections.jsx). A part that
   // fails is null, and its section says it could not be read.
@@ -348,8 +349,7 @@ export default function Compare() {
       <SectionNav sections={sections} names={names} />
 
       <div className="tpl-cmp__body">
-        <Section id="overview" num={num('overview')} label={label('overview')} wide title="At a glance"
-                 note="The figures most readers came for, side by side. Nothing is highlighted: compare along each row.">
+        <Section id="overview" num={num('overview')} label={label('overview')} wide title="At a glance">
           {extra ? <Glance models={models} listings={listings} now={now}
                            shared={shared || { rows: [], counts: models.map(() => '—') }} />
             : <div className="skel" style={{ height: 320 }} />}
@@ -524,7 +524,7 @@ function PairChips({ ids, models, onDrop }) {
         ))}
       </div>
       {atCap
-        ? <span className="tpl-caption" title="A comparison of more is a table, not a comparison.">{COMPARE_MAX} is the maximum</span>
+        ? <span className="tpl-caption" title="Remove a model to add another">{COMPARE_MAX} is the maximum</span>
         : <a className="mib-btn mib-btn--quiet mib-btn--sm" href="#pick">+ Add a model</a>}
     </>
   )
@@ -559,7 +559,7 @@ function AddModel({ ids, roster, onLoad, onAdd }) {
   if (atCap) {
     return (
       <p className="tpl-caption">
-        Three models is the maximum — a comparison of more is a table, not a comparison. Remove one above to add another.
+        Three models is the maximum. Remove one above to add another.
       </p>
     )
   }
@@ -692,9 +692,9 @@ function HowToRead({ method }) {
             {' '}No reports at all is shown as no reports: nobody wrote about it, which is not a low score.
           </li>
           <li>Compare models within a category. A model&apos;s scores in different categories are not comparable.</li>
-          <li>A bigger number is more writing, not a better model: the counts on the cards track how widely a model
+          <li>A bigger count means more was written about a model. The counts on the cards track how widely a model
             is used as much as how well it works.</li>
-          <li>Positive, negative and neutral say how each report was phrased, not whether it was right.</li>
+          <li>Working, problems and neutral say how each report was phrased. They do not say whether it was right.</li>
           <li>Price and specs are what each provider advertises, not measured here.</li>
           <li>No overall winner is picked.</li>
         </ul>

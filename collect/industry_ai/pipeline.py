@@ -265,6 +265,7 @@ def evaluate(
     now: datetime | None = None,
     fresh: set[str] | None = None,
     stored: dict[str, tuple[str, list[str]]] | None = None,
+    ai_term_suffices: bool = False,
 ) -> tuple[dict[str, Result], dict]:
     """Every item's Result, and the counts by stage. Nothing is deleted.
 
@@ -289,12 +290,20 @@ def evaluate(
     here; a page that shows "the last 30 days" filters on the post's own date when it
     reads. `max_age_days` replaced `watch.lookback_days` in this test (iai-17,
     Parvathi): with 2 days, a one-off 30-day backfill was dropped on its first run. A
-    post a keyword query also found keeps the run window (`since`)."""
+    post a keyword query also found keeps the run window (`since`).
+
+    `ai_term_suffices` (OFF by default; only account discovery's LOOKUPS turn it on,
+    Parvathi 2026-12-11): a post with an AI term and no industry term is filed under
+    the industries its finding query hinted (`domain_hints`) instead of dropped as
+    `no_domain_term`, flagged `on_topic_by_account`. A practitioner's own post rarely
+    names its industry ("I tried an AI tool for reading scans"), and the account was
+    already found in that industry. AI Watch and the keyword agent never pass it."""
     now = now or datetime.now(UTC)
     max_age = timedelta(days=int(cfg.watch["max_age_days"]))
     results: dict[str, Result] = {it.id: Result(verdict="kept") for it in items}
     matched: dict[str, dict] = {}
     passed: list[Item] = []
+    by_account_ids: set[str] = set()
 
     if fresh is not None and stored is None:
         raise ValueError("evaluate: `fresh` needs `stored`, the older posts' labels")
@@ -328,6 +337,12 @@ def evaluate(
             r.verdict, r.stage, r.reason = "dropped", "window", "outside_window"
             continue
         why, terms, ai = sieve(it, cfg)
+        by_account = False
+        if why == "no_domain_term" and ai_term_suffices:
+            hinted = {d: {"terms": [], "groups": {}} for d in sorted(it.domain_hints)
+                      if d in cfg.domains}
+            if hinted:
+                why, terms, by_account = None, hinted, True
         r.ai_terms, r.matched_terms = ai, terms
         if why is None:
             # WHERE EACH TERM STOOD (iai-17), only for a post the sieve passes: the
@@ -351,7 +366,10 @@ def evaluate(
         if why:
             r.verdict, r.stage, r.reason = "dropped", "sieve", why
             continue
-        if needed_media_text(it, cfg):
+        if by_account:
+            r.flags = sorted(set(r.flags) | {"on_topic_by_account"})
+            by_account_ids.add(it.id)
+        elif needed_media_text(it, cfg):
             # Through on the text that came with its media, not its own words (#679).
             r.flags = sorted(set(r.flags) | {MEDIA_TEXT_FLAG})
         matched[it.id] = terms
@@ -394,7 +412,7 @@ def evaluate(
         r.domains, r.groups, r.content_type = v.domains, v.groups, v.content_type
         r.matched_pattern, r.stage_guess = v.matched_pattern, v.stage_guess
         r.flags = sorted(set(r.flags) | set(v.flags))
-        if media_text_changed_filing(it, matched[it.id], cfg):
+        if it.id not in by_account_ids and media_text_changed_filing(it, matched[it.id], cfg):
             # FILED ELSEWHERE on the text that came with its media (#680 review): the
             # same flag as "let through", so one count covers every post whose outcome
             # the media text changed (rule 8: counted before anyone relies on it).

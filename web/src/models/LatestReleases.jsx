@@ -50,7 +50,7 @@ function weekOf(iso) {
   return d.toISOString().slice(0, 10)
 }
 const dayMonth = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-const longDay = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const longDay = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /** The first of a model's types this page knows, else "other": a model is counted once. */
@@ -101,14 +101,14 @@ function PerWeek({ t }) {
   for (let v = 0; v <= top; v += step) grid.push(v)
   return (
     <figure className="tpl-fig">
-      <p className="tpl-figlabel"><b>Fig. 1</b>New listings each week, by type</p>
+      <p className="tpl-figlabel">New listings each week, by type</p>
       <ul className="tpl-wk__keys" aria-label="Key">
         {t.kinds.map((k) => (
           <li key={k}><span className="tpl-wk__key" style={{ '--_c': DOT[k] }} aria-hidden="true" />{kindLabel(k)} <b>{t.byKind[k]}</b></li>
         ))}
       </ul>
       <svg className="tpl-sc" viewBox="0 0 640 220" role="img"
-           aria-label={`New listings per week by type, ${WEEKS} weeks from ${longDay(t.weeks[0])}; the newest are listed in Table 1.`}>
+           aria-label={`New listings per week by type, ${WEEKS} weeks from ${longDay(t.weeks[0])}; the newest are listed below under Newest listings.`}>
         {grid.map((v) => (
           <g key={v}>
             <line x1="30" x2={X1} y1={y(v)} y2={y(v)} className="tpl-sc__grid" />
@@ -147,7 +147,7 @@ function WhoListed({ t }) {
   const max = Math.max(1, ...rows.map(([, n]) => n))
   return (
     <figure className="tpl-fig">
-      <p className="tpl-figlabel"><b>Fig. 2</b>Who listed them, same {WEEKS} weeks</p>
+      <p className="tpl-figlabel">Who listed them, same {WEEKS} weeks</p>
       {rows.length === 0 ? <p className="tpl-caption">No model was listed in these {WEEKS} weeks.</p> : (
         <div className="tpl-std">
           <div className="mib-standings">
@@ -238,7 +238,7 @@ export default function LatestReleases({ view, byId, names }) {
         updated={<>Listings read {read} from <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>, of {view.listed} models from {view.providers.length} providers.</>}
         plate={{ svg: calendarArt, caption: `The calendar. ${plural(t.inWindow, 'listing', 'listings')} over ${WEEKS} weeks.` }}
         notes={[
-          ['Listed is not launched', 'The date OpenRouter first listed a model, which can follow its announcement by days.'],
+          ['Listing dates', 'Dates show when OpenRouter first listed the model, which can be days after its announcement.'],
           ['Reports lag listings', newest.length ? `${unreported} of the ${newest.length} newest have no engineer reports yet.` : 'No listing has had time to gather reports.'],
         ]}
       />
@@ -268,7 +268,7 @@ export default function LatestReleases({ view, byId, names }) {
             </p>
           </div>
           <figure className="tpl-fig">
-            <p className="tpl-figlabel"><b>Table 1</b>Newest listings, grouped by week</p>
+            <p className="tpl-figlabel">Newest listings, grouped by week</p>
             <div className="tpl-tablewrap">
               <table className="mib-table tpl-newest">
                 <thead>
@@ -318,7 +318,7 @@ export default function LatestReleases({ view, byId, names }) {
               </table>
             </div>
             <figcaption className="tpl-caption">
-              Newest first. &ldquo;None yet&rdquo; means no engineer has reported, not a verdict. People are counted by person:
+              Newest first. &ldquo;None yet&rdquo; means no engineer has reported on it. People are counted by person:
               someone who posted about a model several times counts once. Prices are OpenRouter&rsquo;s list prices; input prices and
               context windows are on <Link to="/ai-model-pricing">Pricing &amp; specs</Link>.
               {view.aliases_left_out ? ` ${view.aliases_left_out} "latest" aliases are left out, each a pointer to a model listed under its own name.` : ''}

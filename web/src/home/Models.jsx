@@ -16,10 +16,10 @@ import { Link } from 'react-router-dom'
 import { modelPagePath } from '../catalog/format'
 import { comparePath } from '../compare/path'
 import { popularPairs } from '../compare/facts'
-import { MODEL_KICKERS, UPDATE_GROUPS, newest, useNear, useRead } from './data'
+import { MODEL_KICKERS, UPDATE_GROUPS, essaysOnly, newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 import { HeadlineList, headlines } from './Today'
-import { KP_SITE } from './kitepulse'
+import { KP_SECTION } from './kitepulse'
 import { KitePulseTag } from '../components/KitePulseNote'
 
 const n = (v) => Number(v).toLocaleString('en-GB')
@@ -68,7 +68,7 @@ function Catalogue({ near }) {
                 <li className="tpl-vs" key={p.ids.join('|')}>
                   <p className="tpl-vs__rule">
                     <span className="mib-stamp mib-stamp--neutral mib-stamp--sm mib-stamp--flat" title={p.note}>
-                      <span className="mib-stamp__glyph" aria-hidden="true">§</span>{p.kind}
+                      {p.kind}
                     </span>
                   </p>
                   <Link className="tpl-vs__a" to={comparePath(p.ids)}>
@@ -141,7 +141,7 @@ function Benchmarks({ near }) {
           </button>
         ))}
       </div>
-      <p className="tpl-figlabel"><b>Fig. 1</b> {axis.label}: the {rows.length} highest of {n(vals.length)} listed models with a figure</p>
+      <p className="tpl-figlabel">{axis.label}: the {rows.length} highest of {n(vals.length)} listed models with a figure</p>
       <ol className="mb-bars" key={axis.key}>
         {rows.map((v, i) => (
           <li key={v.id} style={{ '--_w': `${Math.max(0, Math.min(100, v.percent))}%`, '--_i': i }}>
@@ -263,11 +263,10 @@ function Tools({ near }) {
   const models = r.data?.models
   const TABS = [['cost', 'Price a workload'], ['need', 'Filter by need']]
   return (
-    <section className="tpl-sec hv2-panel mib-tearband mib-tearband--both" aria-labelledby="h-home-tools">
+    <section className="tpl-sec hv2-panel mib-tearband" aria-labelledby="h-home-tools">
       <div className="tpl-sec__head">
         <header className="tpl-chapter__head">
-          <p className="mib-eyebrow mib-eyebrow--section"><span className="mib-eyebrow__num">§3</span>Tools</p>
-          <h2 className="tpl-h2" id="h-home-tools" data-hv2-rise="">Pick, price and filter</h2>
+          <h2 className="tpl-h2" id="h-home-tools" data-hv2-rise="">Tools for choosing a model</h2>
           <p className="tpl-dek">Two quick answers here. Each opens into its full tool.</p>
         </header>
       </div>
@@ -364,7 +363,9 @@ function Updates({ near }) {
 
 function ModelEssays({ near }) {
   const r = useRead('blogs', near)
-  const posts = r.data?.posts?.filter((p) => MODEL_KICKERS.has(p.kicker)).sort(newest).slice(0, 4)
+  const posts = r.data?.posts
+    ? essaysOnly(r.data.posts).filter((p) => MODEL_KICKERS.has(p.kicker)).sort(newest).slice(0, 4)
+    : null
   return (
     <div>
       <h3 className="mb-colhead">Essays on models <small>launches, head-to-heads, field reports</small></h3>
@@ -395,7 +396,7 @@ function Assistants() {
       <ul className="mb-agents">
         <li><Link to="/ai-assistants">AI assistants</Link><small>assistants, workspaces and coding builders</small></li>
         <li><Link to="/best-ai-model/coding-agent">Models for coding agents</Link><small>what engineers reported working</small></li>
-        <li><a href={KP_SITE} target="_blank" rel="noopener">Kite Pulse ↗</a><small>our product: see how your team uses its AI coding tools</small></li>
+        <li><a href={KP_SECTION}>Kite Pulse</a><small>our product: see how your team uses its AI coding tools</small></li>
       </ul>
     </div>
   )
@@ -406,9 +407,9 @@ export default function Models() {
   return (
     <>
       <section className="tpl-sec" aria-labelledby="h-home-2" id="models" ref={ref}>
-        <SecHead num={3} label="Models" id="h-home-2" title="Every AI model, compared on the evidence"
+        <SecHead num={3} label="Models" id="h-home-2" title="New models, pairs and leaderboards"
                  dek="The newest listings, pairs worth comparing, and how each model does on the public leaderboards."
-                 note={{ label: 'Rules, not taste', text: 'Each pair is chosen by the rule on its stamp, and each bar is a figure a leaderboard printed. The board does not pick a winner.' }} />
+                 note={{ label: 'How pairs are chosen', text: 'Each pair is chosen by the rule on its stamp, and each bar is a figure a leaderboard printed. The board does not pick a winner.' }} />
         <Catalogue near={near} />
         <h3 className="mb-subhead" id="leaderboards">Leaderboards, side by side</h3>
         <Benchmarks near={near} />

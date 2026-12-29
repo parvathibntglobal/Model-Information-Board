@@ -40,7 +40,7 @@ export default function ThisWeek({ start }) {
     <div className="shell lv-page">
       <div className="lv-crumb"><Link to="/blogs">Blogs</Link><span>/</span><span>This week in models</span></div>
       <header className="lv-head">
-        <span className="lv-kicker">Weekly · built from data, not written</span>
+        <span className="lv-kicker">Weekly, built from data</span>
         <h1>This week in models</h1>
         {w && (
           <div className="lv-bar">
@@ -158,7 +158,7 @@ export default function ThisWeek({ start }) {
       )}
       {w && (
         <footer className="lv-foot">
-          <p>Built in code from OpenRouter's catalogue, the registry's price history and the board's reports, counting every source we read.
+          <p>Built in code from OpenRouter's listing, our price history and our reports, counting every source we read.
             No model writes this page and no model is scored or ranked.</p>
         </footer>
       )}

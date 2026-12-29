@@ -228,6 +228,9 @@ def test_no_cell_is_marked_the_winner():
 
 
 def test_the_page_says_what_a_bigger_number_is_not():
-    assert "A bigger number is more writing, not a better model" in CODE
-    assert "not whether it was right" in CODE
+    # Plain words since the slop audit (2026-12-23): the "X, not Y" slogans went,
+    # the two limits they stated stay on the page.
+    assert "A bigger count means more was written about a model" in CODE
+    assert "track how widely a model" in CODE and "as much as how well it works" in CODE
+    assert "They do not say whether it was right" in CODE
 

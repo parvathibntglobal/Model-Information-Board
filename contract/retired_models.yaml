@@ -1,0 +1,38 @@
+# ============================================================================
+#  Models their vendor has shut down, where the catalogue feed does not say so.
+#
+#  SHARED. Changes go through a PR and get two eyes (contract/).
+#
+#  WHY THIS EXISTS. `model_version.retirement_date` is OpenRouter's
+#  `expiration_date`, written again on every poll. When OpenRouter keeps
+#  listing a model its vendor has shut down, the column stays NULL, and a date
+#  typed into the database would be erased by the next poll. Gemini 4 Argon is
+#  the first case: shut down on 15 December 2026, and on 25 December 2026 the
+#  registry still held it with a price and no retirement date, so new blog and
+#  guide price tables went on listing it.
+#
+#  WHAT READS IT
+#    generate_sample_blogs.py   `retired_models()`: a retired model is left out
+#                               of a post's fact sheet and price table; one the
+#                               post is ABOUT stays, labelled with its date.
+#
+#  WHAT IT DOES NOT DO. It does not change the registry, the board, Compare or
+#  the model pages, and it does not touch posts already stored.
+#
+#  ADDING ONE: only from the vendor's own page, read on the day. Every field is
+#  required (rule 12: a missing one raises, none has a default).
+#    canonical_id   the registry's id, whole (rule 10)
+#    retired_on     the vendor's shutdown date; before that day nothing changes
+#    now            what a call to the old name does today, in one sentence
+#    source         the vendor page that says so
+#    checked_on     the day a person read that page
+# ============================================================================
+
+version: "1.0"
+
+retired:
+  - canonical_id: google/gemini-4-argon
+    retired_on: 2026-12-15
+    now: Existing projects' calls go to Gemini 4 Carbon at its rates; new projects cannot call it.
+    source: https://aistudio.google.com/docs/deprecations
+    checked_on: 2026-12-25

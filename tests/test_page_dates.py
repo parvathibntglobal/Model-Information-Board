@@ -50,6 +50,12 @@ def test_dates_are_utc_calendar_dates(js):
     assert js["no_day"] is None
 
 
+def test_dates_have_one_form_for_every_reader(js):
+    """en-GB, not the reader's locale: a US browser printed "Nov 9, 2026"
+    beside pages that print "9 Nov 2026" (slop audit, 2026-12-23)."""
+    assert js["utc_day"] == "9 Nov 2026"
+
+
 def test_hours_are_whole_never_rounded_up(js):
     assert js["h23_30"] == "23 h ago"
     assert js["m59"] == "59 min ago"

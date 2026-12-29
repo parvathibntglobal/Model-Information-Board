@@ -70,7 +70,12 @@ SELECT DISTINCT ON (va.yt_video_id)
           JOIN system_topics st ON st.id = m.system_topic_id AND st.active
          WHERE m.yt_video_id = va.yt_video_id) AS topics,
        v.yt_channel_id,
-       v.importance_breakdown->>'format' AS video_format
+       v.importance_breakdown->>'format' AS video_format,
+       -- A trusted channel's auto-selected upload gets a FIXED 90, not a
+       -- reading of the video (multi_signal_selection_agent, auto_selected),
+       -- so it counts as no score: it is never "scored highly" for its channel.
+       CASE WHEN v.importance_breakdown->>'auto_selected' = 'true' THEN NULL
+            ELSE v.importance_score END AS importance_score
   FROM video_articles va
   JOIN videos v ON v.yt_video_id = va.yt_video_id
   LEFT JOIN channels c ON c.yt_channel_id = v.yt_channel_id
@@ -108,6 +113,22 @@ def _board_dsn() -> str:
         raise SystemExit(f"{BOARD_DSN_KEY} is not set (environment or .env): the board "
                          "database to copy into. It is not DATABASE_URL.")
     return dsn
+
+
+def _environment_from_repo_env() -> None:
+    """ENVIRONMENT from this repository's .env when the shell sets none, as a run
+    has it: port/run_job.py starts this script from a process that has read the
+    lane's .env, so a run's publish passes the write guard, while the same sync
+    run by hand saw "development" on a machine whose .env says staging and was
+    refused (2026-12-22). The guard reads only ENVIRONMENT (judge/writeguard.py
+    `environment`), so only ENVIRONMENT is taken: no other key of that .env is put
+    into the environment. An ENVIRONMENT set in the shell still wins, and a .env
+    that says development is still refused."""
+    if os.environ.get("ENVIRONMENT"):
+        return
+    value = _env_value(BOARD_ENV, "ENVIRONMENT")
+    if value:
+        os.environ["ENVIRONMENT"] = value
 
 
 PUBLISH_MODES = ("rapidapi_only", "all_approved")
@@ -150,6 +171,12 @@ def video_formats() -> tuple[str, ...]:
 def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[int, str]]:
     if mode not in PUBLISH_MODES:
         raise ValueError(f"unknown publish mode {mode!r}")
+    from judge.video_articles import scored_high, scored_high_min
+
+    # THE SCORE STAYS HERE (contract/video_articles.yaml, home_first.scored_high):
+    # it is compared with the threshold on the lane's machine and only the
+    # answer is copied, true, false, or None when the lane has no score.
+    minimum = scored_high_min()
     approved = []
     for r in conn.execute(LANE_APPROVED, {"all_approved": mode == "all_approved",
                                           "feed_types": feed_types}):
@@ -165,6 +192,7 @@ def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[
             # stored as unknown, as the lane itself treats it (format_unknown),
             # never refused: the article is fine, only the label is not.
             "video_format": r[14] if r[14] in video_formats() else None,
+            "scored_high": scored_high(r[15], minimum),
         })
     status = {aid: st for aid, st in conn.execute("SELECT article_id, status FROM video_articles")}
     return approved, status
@@ -196,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--reason", metavar="WHY",
                     help="with --withdraw, required: a short reason, e.g. \"creator's request\"")
     args = ap.parse_args(argv)
+    _environment_from_repo_env()
 
     if args.withdraw:
         if args.write:

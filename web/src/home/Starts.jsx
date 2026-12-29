@@ -14,8 +14,8 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { popularPairs } from '../compare/facts'
 import { comparePath } from '../compare/path'
-import { newest, useNear, useRead } from './data'
-import { KP_SITE, KP_TOOLS } from './kitepulse'
+import { essaysOnly, newest, useNear, useRead } from './data'
+import { KP_SECTION, KP_TOOLS, isInPage } from './kitepulse'
 import { headlines } from './Today'
 import { KitePulseTag } from '../components/KitePulseNote'
 import picTeam from '../design/art/home/tile-team.webp'
@@ -43,12 +43,14 @@ function Tile({ k, title, line, to, href, pic, piece }) {
       <span className="mb-tile__line">{line}</span>
       {/* a tile naming one piece says so when that piece ends on Kite Pulse */}
       <KitePulseTag piece={piece} />
-      <span className="mb-tile__ar" aria-hidden="true">{href ? '↗' : '→'}</span>
+      <span className="mb-tile__ar" aria-hidden="true">{isInPage(href) ? '↓' : href ? '↗' : '→'}</span>
     </>
   )
   return (
     <li>
-      {href
+      {isInPage(href)
+        ? <a className="mb-tile__a" data-look="" href={href}>{body}</a>
+        : href
         ? <a className="mb-tile__a" data-look="" href={href} target="_blank" rel="noopener">{body}</a>
         : <Link className="mb-tile__a" data-look="" to={to}>{body}</Link>}
     </li>
@@ -66,13 +68,13 @@ export default function Starts() {
     .filter((m) => m.price_state === 'priced' && Number.isFinite(m.price_in) && Number.isFinite(m.price_out) && m.voices > 0)
     .sort((a, b) => b.voices - a.voices)[0], [models])
   const head = headlines(news.data)?.[0]
-  const essay = blogs.data?.posts ? [...blogs.data.posts].sort(newest)[0] : null
+  const essay = blogs.data?.posts ? essaysOnly(blogs.data.posts).sort(newest)[0] : null
 
   return (
     <nav className="mb-starts" aria-labelledby="starts-home" ref={ref}>
       <p className="tpl-pop__title" id="starts-home">Start here</p>
       <ol className="mb-tiles">
-        <Tile k="Kite Pulse · our product" title="Your team’s AI coding, in one view" href={KP_SITE} pic="team"
+        <Tile k="Kite Pulse · our product" title="Your team’s AI coding, in one view" href={KP_SECTION} pic="team"
               line={`${KP_TOOLS.slice(0, 3).join(', ')} and ${KP_TOOLS.length - 3} more tools, with spend and plan limits`} />
         <Tile k="Compare" title="Two models, side by side" pic="compare"
               to={pair ? comparePath(pair.ids) : '/compare'}
@@ -83,7 +85,7 @@ export default function Starts() {
               line={head ? `Latest: ${head.title}` : 'Labs, news sites and newsletters, with our analysis'} />
         <Tile k="Blogs" title="The newest essay" pic="essays"
               to={essay ? `/blogs/${encodeURIComponent(essay.slug)}` : '/blogs'}
-              line={essay ? essay.title : 'Essays and guides on working with AI'} piece={essay} />
+              line={essay ? essay.title : 'Essays on working with AI'} piece={essay} />
         <Tile k="Industries" title="AI in your field" to="/blogs/ai-in-industries" pic="industries"
               line="Essays on AI across industries and roles" />
       </ol>

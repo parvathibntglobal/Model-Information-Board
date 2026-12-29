@@ -8,6 +8,7 @@ database (`test_dsn`) with only the report's own table.
 from __future__ import annotations
 
 import copy
+import hashlib
 import pathlib
 from datetime import UTC, datetime
 
@@ -439,7 +440,11 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
     assert got["width"] == 16 and got["height"] == 9
     assert sent["messages"][0]["content"].endswith(pic["style"].strip())  # style always appended
     assert pics.spent_today() == pytest.approx(0.003)
-    assert pics.served(conn, got["id"], approved_only=False)[0] == "image/png"
+    kind, stored = pics.served(conn, got["id"], approved_only=False)
+    # The model sent PNG; what is kept is WebP (contract picture.store_format,
+    # 2026-12-21), and the id is the hash of the STORED bytes.
+    assert kind == "image/webp" and stored[:4] == b"RIFF" and stored[8:12] == b"WEBP"
+    assert got["id"] == hashlib.sha256(stored).hexdigest()[:24]
     assert pics.served(conn, got["id"], approved_only=True) is None  # no approved report yet
     assert pics.for_admin(conn, [got["id"]])[got["id"]]["usd"] == pytest.approx(0.003)
 
@@ -451,6 +456,18 @@ def test_generate_records_the_spend_and_keeps_the_picture(conn, tmp_path, monkey
         conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r3", post=no_call
     )
     assert again["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
+
+    # A picture #821's conversion stored as WebP kept its OLD pipeline_version.
+    # Reuse matches the model asked and the prompt sent, never the version, so
+    # such a picture is still reused and never bought again (#822 review).
+    conn.execute(
+        "UPDATE news_report_picture SET pipeline_version = 'report-picture-1' WHERE id = %s",
+        (got["id"],),
+    )
+    old = pics.generate(
+        conn, prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r4", post=no_call
+    )
+    assert old["id"] == got["id"] and pics.spent_today() == pytest.approx(0.003)
 
 
 def test_an_image_only_model_is_called_on_the_images_endpoint(
@@ -553,6 +570,103 @@ def test_an_unpriced_call_stops_pictures_for_the_day(conn, tmp_path, monkeypatch
         )
 
 
+class _NoKeptPicture:
+    """A connection that has kept no picture, so generate goes on to the cap."""
+
+    def execute(self, *a, **k):
+        return self
+
+    def fetchone(self):
+        return None
+
+
+def _a_call(usd, unpriced=False):
+    from types import SimpleNamespace
+
+    from judge import news_report_pictures as pics
+    from judge import spend_ledger
+
+    return SimpleNamespace(
+        stage=pics.STAGE, at=spend_ledger.day_start(), usd=usd, unpriced=unpriced
+    )
+
+
+def test_with_a_ledger_database_the_cap_counts_every_machine(monkeypatch, tmp_path, pictures_on):
+    """2026-12-25: the cap read this machine's file only, so another machine's
+    pictures that day were not counted. With the report's database, today's
+    rows are read from spend_ledger (merged with the file), patiently."""
+    from judge import news_report_pictures as pics
+    from judge import spend_ledger
+
+    pic = _images_env(monkeypatch, tmp_path)
+    seen = []
+
+    def read(path=None, **kw):
+        seen.append(kw)
+        return [_a_call(pic["daily_budget_usd"])], True, None  # another machine's spend
+
+    monkeypatch.setattr(spend_ledger, "read_everywhere_why", read)
+    with pytest.raises(pics.PictureError, match="today's picture spend"):
+        pics.generate(
+            _NoKeptPicture(), prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r1",
+            ledger_dsn="postgresql://ledger.invalid/db",
+            post=lambda *a, **k: pytest.fail("no call past the cap"),
+        )
+    assert seen == [{"dsn": "postgresql://ledger.invalid/db", "patient": True,
+                     "since": spend_ledger.day_start()}]
+    assert pics.spent_today() == 0  # this machine's file alone says nothing was spent
+
+
+def test_an_unreadable_ledger_table_stops_pictures_and_says_why(monkeypatch, tmp_path, pictures_on):
+    """A database that was given and cannot be read is not this machine's
+    share of the spend (rule 12): no picture until it can be read."""
+    from judge import news_report_pictures as pics
+    from judge import spend_ledger
+
+    pic = _images_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(spend_ledger, "read_everywhere_why",
+                        lambda path=None, **kw: ([], False, "failed: ConnectionTimeout: timed out"))
+    with pytest.raises(pics.PictureError, match=r"cannot be read \(failed: ConnectionTimeout"):
+        pics.generate(
+            _NoKeptPicture(), prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="r1",
+            ledger_dsn="postgresql://ledger.invalid/db",
+            post=lambda *a, **k: pytest.fail("no call when the spend is unknown"),
+        )
+
+
+def test_a_paid_call_is_mirrored_to_the_ledger_database(monkeypatch, tmp_path, pictures_on):
+    """The call's row goes to the file AND to the given database's spend_ledger,
+    even when the reply then carries no picture (it was still billed), and not
+    to DATABASE_URL as well."""
+    from judge import news_report_pictures as pics
+    from judge import spend_ledger
+
+    pic = _images_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        spend_ledger, "read_everywhere_why", lambda path=None, **kw: ([], True, None)
+    )
+    sent = []
+
+    def mirror(calls, *, dsn=None):
+        calls = list(calls)
+        sent.append((dsn, calls))
+        return spend_ledger.Mirrored(spend_ledger.MIRROR_WRITTEN, len(calls), len(calls))
+
+    monkeypatch.setattr(spend_ledger, "append_to_database", mirror)
+    with pytest.raises(pics.PictureError, match="no picture"):
+        pics.generate(
+            _NoKeptPicture(), prompt=SCENE["prompt"], alt=SCENE["alt"], pic=pic, run_id="rp-1",
+            ledger_dsn="postgresql://ledger.invalid/db",
+            post=lambda *a, **k: _Reply({"data": [{"url": "https://x.invalid/p.png"}],
+                                         "usage": {"cost": 0.04}}),
+        )
+    assert len(sent) == 1
+    dsn, calls = sent[0]
+    assert dsn == "postgresql://ledger.invalid/db"
+    assert [(c.stage, c.usd, c.run_id) for c in calls] == [(pics.STAGE, 0.04, "rp-1")]
+    assert pics.spent_today() == pytest.approx(0.04)  # the file row is there too
+
+
 def test_an_unknown_endpoint_is_refused_not_sent_to_chat(monkeypatch, tmp_path, pictures_on):
     from judge import news_report_pictures as pics
 
@@ -583,6 +697,40 @@ def test_the_contract_names_an_endpoint_and_has_no_default():
     del raw["picture"]["endpoint"]
     with pytest.raises(ValueError, match="picture.endpoint"):
         nr.rules(raw)
+
+
+def test_the_contract_names_a_store_format_and_has_no_default():
+    import yaml
+
+    raw = yaml.safe_load((ROOT / "contract" / "news_reports.yaml").read_text(encoding="utf-8"))
+    assert raw["picture"]["store_format"] in ("webp", "as_returned")
+    bad_quality = {**raw, "picture": {**raw["picture"], "store_format": "webp", "store_quality": 0}}
+    with pytest.raises(ValueError, match="picture.store_quality"):
+        nr.rules(bad_quality)
+    del raw["picture"]["store_format"]
+    with pytest.raises(ValueError, match="picture.store_format"):
+        nr.rules(raw)
+
+
+def test_a_picture_is_kept_as_webp_at_its_own_size():
+    import io
+
+    from PIL import Image
+
+    from judge import news_report_pictures as pics
+
+    out = pics._for_storage(_png(), {"store_format": "webp", "store_quality": 90})
+    with Image.open(io.BytesIO(out)) as im:
+        assert im.format == "WEBP" and im.size == (16, 9)
+
+
+def test_as_returned_keeps_the_models_bytes():
+    from judge import news_report_pictures as pics
+
+    png = _png()
+    assert pics._for_storage(png, {"store_format": "as_returned"}) == png
+    with pytest.raises(pics.PictureError, match="store_format"):
+        pics._for_storage(png, {"store_format": "gif"})
 
 
 def test_no_call_is_made_past_the_daily_cap(conn, tmp_path, monkeypatch, pictures_on):

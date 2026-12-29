@@ -15,7 +15,7 @@
 .tpl-p-nhub { --_cream: var(--bg-band); }
 .tpl-nhub__head .mib-masthead__inner { padding-bottom: 26px; }
 .tpl-nhub__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 290px); gap: 24px clamp(32px, 5vw, 72px); align-items: start; }
-.tpl-nhub__title { margin: 14px 0 10px; font: 800 clamp(3rem, 8vw, 6.2rem)/.9 var(--font-display); letter-spacing: -.05em; }
+.tpl-nhub__title { margin: 14px 0 10px; font: 800 var(--role-title)/var(--role-title-lh) var(--font-display); letter-spacing: -.03em; }
 .tpl-nhub__title .mib-underline::after { bottom: -.02em; height: .14em; }
 .tpl-nhub__date { margin: 16px 0 4px; font: italic 400 18px var(--font-sans); color: var(--text-primary); }
 .tpl-nhub__meta { margin: 0 0 14px; font: 500 12px/1.5 var(--font-mono); color: var(--text-secondary); }
@@ -31,7 +31,7 @@
 .tpl-ncol__h span { font: 700 11px var(--font-mono); letter-spacing: .06em; color: var(--text-tertiary); }
 .tpl-ancards { list-style: none; margin: 0; padding: 0; display: grid; gap: 26px; }
 .tpl-ancard .mib-plate { max-width: 100%; margin-bottom: 10px; }
-.tpl-ancard__k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 6px; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+.tpl-ancard__k { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 6px; font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
 .tpl-ancard__t { margin: 0 0 6px; font: 800 1.2rem/1.2 var(--font-display); letter-spacing: -.01em; }
 .tpl-ancard__t a, .tpl-nlead__t a, .tpl-nlist a { color: var(--text-primary); text-decoration: none; }
 .tpl-ancard__t a:hover, .tpl-nlead__t a:hover, .tpl-nlist a:hover { color: var(--text-action); text-decoration: underline; }
@@ -150,12 +150,12 @@
 .tpl-msec + .tpl-msec { margin-top: clamp(36px, 5vw, 56px); }
 .tpl-msec .mib-annotated__row > div:first-child { max-width: 68ch; }
 
-.tpl-mh { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font: 800 clamp(1.5rem, 1.2rem + 1vw, 2rem)/1.15 var(--font-display); letter-spacing: -.02em; }
+.tpl-mh { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; font: 800 var(--role-section)/var(--role-section-lh) var(--font-display); letter-spacing: -.02em; }
 .tpl-mh__no { font: 700 13px var(--font-mono); color: var(--text-tertiary); }
 .tpl-mfig { margin: 18px 0 0; max-width: 560px; }
 
 /* ================================================================ T05 · three models */
-.tpl-mx--c3 .tpl-mx__title { font-size: clamp(2rem, 4.2vw, 3.4rem); max-width: 20ch; }
+.tpl-mx--c3 .tpl-mx__title { font-size: var(--role-title); max-width: 20ch; }
 .tpl-c3__vs { font-weight: 400; font-style: italic; color: var(--text-tertiary); }
 .tpl-cmpchips { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 18px 0 0; padding: 0; }
 .tpl-cmpchip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 4px 5px 10px; background: var(--bg-sunken); border-radius: 3px; font: 600 14px var(--font-sans); }

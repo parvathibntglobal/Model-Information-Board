@@ -52,7 +52,7 @@ export function WhoFigure({ headlines, kinds, days, sources }) {
   const window = days === 1 ? 'last 24 hours' : `last ${days} days`
   return (
     <figure className="tpl-fig tpl-who">
-      <p className="tpl-figlabel"><b>Fig. 1</b>Who&apos;s reporting: the {total} headlines of the {window}, by kind of source</p>
+      <p className="tpl-figlabel">Who&apos;s reporting: the {total} headlines of the {window}, by kind of source</p>
       <div className="tpl-whobar" role="img" aria-label={shown.map(say).join('; ')}>
         {shown.map((k) => (
           <span key={k} className="tpl-whobar__seg" title={say(k)}

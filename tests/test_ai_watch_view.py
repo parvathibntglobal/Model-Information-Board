@@ -336,6 +336,107 @@ def test_an_x_link_naming_nobody_is_no_account(page):
     assert nobody["source"] == "no account in the link" and not nobody["listed"]
 
 
+def _read(conn, iid, kind, confidence, state="answered"):
+    conn.execute("INSERT INTO iai_kind_read (item_id, state, kind, confidence, pipeline_version) "
+                 "VALUES (%s, %s, %s, %s, 't')", (iid, state, kind, confidence))
+
+
+def _ids(got):
+    return sorted(it["id"] for it in got["items"])
+
+
+def test_jev_leaves_a_hidden_post_out_of_the_list_and_counts_it(page):
+    """JEV DECIDES (2026-12-21, Anooj's conditions 3 and 4 on #760): the list leaves out a
+    kept post the hide rule names, says how many, and every total still counts it. A
+    "Jev says" filter lists it; a post under the floor or of another kind stays."""
+    from judge.industry_ai.view import ai_watch_posts, ai_watch_view
+
+    _read(page, "reddit:t3_g1", "selling", 0.95)     # hidden
+    _read(page, "reddit:t3_m1", "selling", 0.85)     # under the 0.9 floor: stays
+    _read(page, "reddit:t3_o1", "opinion", 0.99)     # not a hidden kind: stays
+    page.commit()
+    kept = ai_watch_posts(page, scope="kept")
+    assert "reddit:t3_g1" not in _ids(kept) and kept["matching"] == 4
+    assert kept["jev_rule"]["deciding"] and kept["jev_rule"]["hidden"] == 1
+    assert kept["jev_rule"]["min_confidence"] == 0.9 and kept["jev_rule"]["kinds"] == ["selling"]
+    assert "sql" not in kept["jev_rule"] and "params" not in kept["jev_rule"]
+    # Counted, not dropped: the totals do not move; hidden is said of how many answered.
+    watch = ai_watch_view(page)
+    assert watch["kept"] == 5 and watch["general"] == 3
+    assert (watch["jev"]["deciding"], watch["jev"]["hidden"], watch["jev"]["of"]) == (True, 1, 3)
+    # One click lists them, and the facet counts what that filter lists.
+    listed = ai_watch_posts(page, scope="kept", filters={"jev": "would_hide"})
+    assert _ids(listed) == ["reddit:t3_g1"] and listed["jev_rule"]["hidden"] is None
+    assert {"value": "would_hide", "items": 1} in kept["facets"]["jev"]
+    # Filtering by kind lists every post of that kind, hidden or not.
+    assert _ids(ai_watch_posts(page, scope="kept", filters={"jev": "selling"})) == [
+        "reddit:t3_g1", "reddit:t3_m1"]
+    # The other filters narrow it too, and the hidden count follows them.
+    narrowed = ai_watch_posts(page, scope="kept", filters={"platform": "reddit"})
+    assert narrowed["jev_rule"]["hidden"] == 1 and "reddit:t3_g1" not in _ids(narrowed)
+
+
+def _shadow(monkeypatch, tmp_path, **changes):
+    import yaml
+
+    from judge.industry_ai import kind_read
+
+    raw = yaml.safe_load(kind_read.CONTRACT.read_text(encoding="utf-8"))
+    for key, value in changes.items():
+        if value is ...:
+            del raw["kind_read"][key]
+        else:
+            raw["kind_read"][key] = value
+    p = tmp_path / "industry_ai.yaml"
+    p.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    monkeypatch.setattr(kind_read, "CONTRACT", p)
+
+
+def test_in_shadow_the_list_hides_nothing(page, monkeypatch, tmp_path):
+    from judge.industry_ai.view import ai_watch_posts, ai_watch_view, jev_hidden_posts
+
+    _read(page, "reddit:t3_g1", "selling", 0.95)
+    page.commit()
+    _shadow(monkeypatch, tmp_path, affects_labels=False)
+    got = ai_watch_posts(page, scope="kept")
+    assert got["matching"] == 5 and got["jev_rule"]["deciding"] is False
+    assert got["jev_rule"]["hidden"] is None
+    assert ai_watch_view(page)["jev"]["deciding"] is False
+    # Admin still lists what it WOULD hide, and says it is in shadow.
+    admin = jev_hidden_posts(page)
+    assert admin["deciding"] is False and admin["hidden"] == 1
+
+
+def test_a_hide_rule_that_cannot_be_read_hides_nothing_and_says_so(page, monkeypatch, tmp_path):
+    """Rule 12: a bad block never becomes a silently unhidden list. The page gets the reason."""
+    from judge.industry_ai.view import ai_watch_posts, jev_hidden_posts
+
+    _read(page, "reddit:t3_g1", "selling", 0.95)
+    page.commit()
+    _shadow(monkeypatch, tmp_path, hide=...)
+    got = ai_watch_posts(page, scope="kept")
+    assert got["matching"] == 5 and "hide" in got["jev_rule"]["error"]
+    assert jev_hidden_posts(page)["items"] == []
+
+
+def test_admin_lists_each_hidden_post_with_its_confidence(page):
+    """Anooj's condition 3: Admin lists them, newest first, with what it was sure of."""
+    from judge.industry_ai.view import BadFilter, jev_hidden_posts
+
+    _read(page, "reddit:t3_g1", "selling", 0.97)
+    _read(page, "x:1", "selling", 0.91)
+    _read(page, "reddit:t3_m1", "selling", 0.5)
+    page.commit()
+    got = jev_hidden_posts(page)
+    assert got["deciding"] and (got["hidden"], got["of"]) == (2, 3)
+    assert sorted((p["id"], p["confidence"]) for p in got["items"]) == [
+        ("reddit:t3_g1", 0.97), ("x:1", 0.91)]
+    assert all(p["url"] and p["run"] == "iai-aw" for p in got["items"])
+    assert len(jev_hidden_posts(page, offset=1, limit=1)["items"]) == 1
+    with pytest.raises(BadFilter):
+        jev_hidden_posts(page, limit=0)
+
+
 def test_both_routes_stay_behind_the_token(monkeypatch):
     """/ai-watch/posts carries post text: a public prefix must never reach it
     (#673 review, point 3). No database needed: the gate answers first."""
@@ -347,3 +448,5 @@ def test_both_routes_stay_behind_the_token(monkeypatch):
     client = TestClient(app)
     assert client.get("/ai-watch").status_code == 401
     assert client.get("/ai-watch/posts").status_code == 401
+    # The hidden posts carry post text: an /admin route, signed in only.
+    assert client.get("/admin/industry-ai/jev-hidden").status_code == 401

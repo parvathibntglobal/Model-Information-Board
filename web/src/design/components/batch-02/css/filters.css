@@ -75,6 +75,8 @@
 .mib-range__out { font: 600 15px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .mib-range__out::before { content: "≤ "; color: var(--text-tertiary); font-weight: 400; }
 .mib-range--min .mib-range__out::before { content: "≥ "; }
+/* No sign at all: the value says its own bound ("3 or more"). */
+.mib-range--bare .mib-range__out::before { content: none; }
 .mib-range__track { position: relative; padding: 6px 0 0; }
 .mib-range input[type="range"] {
   --_pct: 50%; -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer;

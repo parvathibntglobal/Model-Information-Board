@@ -112,10 +112,10 @@ export function apart(models, listings) {
       if (only.length) pts.push(`Accepts ${only.map((x) => INPUT_WORDS[x]).join(' and ')} as input, which ${others.length === 1 ? others[0].name + ' does' : 'the others do'} not list`)
     }
     // MORE WRITTEN ABOUT: people, with the other side's count. A count, not a verdict:
-    // "a bigger number is more writing, not a better model" (the page says so).
+    // The page says a bigger count means more was written, not a better model.
     t = higherThanAll((r) => r.l?.voices ?? null)
     if (t && (me.l?.voices || 0) > 0) {
-      pts.push(`More engineers have written about it on this board: ${plural(me.l.voices, 'person', 'people')}, against ${t.join(' and ')} - more writing, not a better model`)
+      pts.push(`More engineers have written about it on this board: ${plural(me.l.voices, 'person', 'people')}, against ${t.join(' and ')}`)
     }
     return { id: me.m.canonical_id || me.m.model_version_id, name: me.name, points: pts }
   })

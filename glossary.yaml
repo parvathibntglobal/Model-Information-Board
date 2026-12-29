@@ -1605,8 +1605,7 @@ terms:
       count use within rolling windows, such as a few hours or a week. When a window is used up, the tool
       stops or slows until it resets. A developer who hits it mid-task can lose hours of work. The limit
       is per account, so the team rarely sees it coming. Kite Pulse is the product of the company behind
-      this board. It shows how much of each Claude plan limit each person has used, worst first
-      (kitepulse.com).
+      this board. It shows how much of each Claude plan limit each person has used, worst first.
     related: [rate-limit, agentic-coding, inference-cost]
 
   - slug: shared-ai-seat
@@ -1621,8 +1620,7 @@ terms:
       window for everyone else. Costs and activity can no longer be traced to a person or a project. Some
       vendors' terms also tie an account to one named user. A personal account used for
       work raises the same tracing problem from the other side. Kite Pulse is the product of the company
-      behind this board. It counts each tool's accounts and marks those used by more than one person
-      (kitepulse.com).
+      behind this board. It counts each tool's accounts and marks those used by more than one person.
     related: [ai-plan-usage-limit, ai-spend-attribution, agentic-coding]
 
   - slug: ai-spend-attribution
@@ -1637,7 +1635,7 @@ terms:
       vendor's list price. Flat subscriptions make the result an estimate rather than billed spend. Budgets
       per team or project only work once spend can be attributed. It also shows idle seats and tools that
       few people use. Kite Pulse is the product of the company behind this board. It shows token use and
-      an estimated cost by person, project, tool and model (kitepulse.com).
+      an estimated cost by person, project, tool and model.
     related: [inference-cost, token, shared-ai-seat, ai-plan-usage-limit]
 
   - slug: batch-api

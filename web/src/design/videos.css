@@ -4,6 +4,10 @@
    with its poster, the key takeaways and the caption article's own text
    (ytlane/markdown.jsx draws it as .ytr-body). Library tokens only. */
 
+/* The title's ink underline hangs .34em below its line (annotation.css). At
+   this title's size the Blogs pages' 22px let it run through the counts line
+   under it (desktop capture, 2026-12-23), so the room scales with the title. */
+.mb-vid .tpl-mx__title { margin-bottom: .45em; }
 .mb-vid .mb-vid__bar { margin: 0 0 12px; }
 .mb-vid .tpl-postcount { margin: 0 0 12px; }
 .mb-vid .mb-vid__alone { padding-top: clamp(28px, 4vw, 48px); padding-bottom: 88px; }

@@ -55,10 +55,10 @@
   --es-sans: var(--font-sans); --es-mono: var(--font-mono);
   --es-radius: 6px;
   min-height: 0; background: none; color: var(--text-primary);
-  font: 400 1.0625rem/1.7 var(--font-sans);
+  font: 400 var(--role-body)/var(--role-body-lh) var(--font-sans);
 }
 .mb-blogs .tpl-blog .essay.mb-essay .es-article { max-width: none; }
-.mb-blogs .tpl-blog .essay.mb-essay .es-article h2 { font: 800 clamp(1.4rem, 1.2rem + .8vw, 1.8rem)/1.2 var(--font-display); letter-spacing: -.02em; }
+.mb-blogs .tpl-blog .essay.mb-essay .es-article h2 { font: 800 var(--role-section)/var(--role-section-lh) var(--font-display); letter-spacing: -.02em; }
 .mb-blogs .tpl-blog .essay.mb-essay .es-article h3 { font-family: var(--font-display); }
 .mb-blogs .tpl-blog .essay.mb-essay .es-article > :first-child { margin-top: 0; }
 
@@ -91,7 +91,7 @@
 .mb-blogs .tpl-essay__art.mb-post__art { padding: 0; border-radius: 4px; }
 /* The lead: picture and text side by side, the picture the wider. */
 .mb-blogs .tpl-guide.mb-post--lead { grid-template-columns: minmax(0, 56fr) minmax(0, 44fr); }
-.mb-blogs .mb-post--lead .tpl-guide__title { font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.1rem); }
+.mb-blogs .mb-post--lead .tpl-guide__title { font-size: var(--role-sub); }
 /* Three stories to a row: the home page's card list, laid as a grid
    rather than its sideways scroller. */
 .mb-blogs .tpl-essays__list.mb-ind-grid { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; gap: 36px 28px; padding: 0; }
@@ -122,14 +122,14 @@
   --text-2: var(--text-secondary); --text-3: var(--text-tertiary);
   --es-panel: var(--bg-card); --es-line: var(--line-subtle); --es-text: var(--text-primary);
   --es-dim: var(--text-tertiary); --es-mono: var(--font-mono);
-  min-width: 0; font: 400 1.0625rem/1.7 var(--font-sans); color: var(--text-primary);
+  min-width: 0; font: 400 var(--role-body)/var(--role-body-lh) var(--font-sans); color: var(--text-primary);
 }
 .mb-blogs .mb-story__body p { margin: 0 0 1.1em; }
 .mb-blogs .mb-story__body b, .mb-blogs .mb-story__body strong { font-weight: 600; }
 .mb-blogs .mb-story__body a { color: var(--text-action); text-underline-offset: 3px; }
 .mb-blogs .mb-story__body .lede { margin: 0 0 1.6em; font-size: 1.25rem; line-height: 1.55; }
 .mb-blogs .mb-story__body .lede::first-letter { float: left; margin: 6px 10px 0 0; font: 800 4.2em/.84 var(--font-display); }
-.mb-blogs .mb-story__body h2 { display: flex; gap: 12px; align-items: baseline; margin: 2.4em 0 .6em; font: 800 clamp(1.4rem, 1.2rem + .8vw, 1.8rem)/1.2 var(--font-display); letter-spacing: -.02em; scroll-margin-top: 96px; }
+.mb-blogs .mb-story__body h2 { display: flex; gap: 12px; align-items: baseline; margin: 2.4em 0 .6em; font: 800 var(--role-section)/var(--role-section-lh) var(--font-display); letter-spacing: -.02em; scroll-margin-top: 96px; }
 .mb-blogs .mb-story__body h2 .n { flex: none; align-self: center; padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: 2px; font: 600 11px/1 var(--font-mono); letter-spacing: .04em; color: var(--text-secondary); }
 .mb-blogs .mb-story__body h3 { margin: 1.6em 0 .5em; font: 700 1.2rem/1.3 var(--font-display); }
 .mb-blogs .mb-story__body .ref { margin-left: 2px; font: 600 .7em/1 var(--font-mono); vertical-align: super; text-decoration: none; }

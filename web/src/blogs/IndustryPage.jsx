@@ -93,7 +93,7 @@ function Sec({ id, num, label, count, title, band = false, children }) {
 function Underlined({ text }) {
   const m = text.match(/^(\S+?)([,;:]?)(\s.*)?$/)
   if (!m) return text
-  return <><span className="mib-underline mib-underline--ink">{m[1]}</span>{m[2]}{m[3] || ''}</>
+  return <><span className="mib-underline">{m[1]}</span>{m[2]}{m[3] || ''}</>
 }
 
 /** Up to four industries (or roles) after this one in the contract's order, wrapping. */
@@ -219,8 +219,8 @@ export default function IndustryPage({ domainKey }) {
               <nav className="mib-rail mib-rail--strip tpl-strip" aria-label={`On this page, ${name}`}>
                 <p className="mib-rail__title">On this page</p>
                 <ol>
-                  {secs.map((s, i) => (
-                    <li key={s.id}><a href={`#${s.id}`}><span className="mib-rail__num">{String(i + 1).padStart(2, '0')}</span>{s.label}</a></li>
+                  {secs.map((s) => (
+                    <li key={s.id}><a href={`#${s.id}`}>{s.label}</a></li>
                   ))}
                 </ol>
               </nav>

@@ -1,7 +1,7 @@
-"""MEASURE STAGE 7 (iai-17, shadow): how the decision model's "kind of post" compares
+"""MEASURE STAGE 7 (iai-17): how the decision model's "kind of post" compares
 with code's type and, when given, with a person's hand types.
 
-The only reader of `iai_kind_read` while it is in shadow (contract/column_states.yaml).
+A reader of `iai_kind_read` beside the Info view and AI Watch's list (contract/column_states.yaml).
 Read-only: it writes nothing. Every figure is printed with its denominator (rule 7).
 
     python scripts/measure_iai_kind_read.py

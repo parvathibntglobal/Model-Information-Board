@@ -118,7 +118,6 @@ function CoverageTable({ story, kinds }) {
     <figure className="mib-ledger tpl-coverage">
       <div className="mib-ledger__head">
         <div className="mib-ledger__titles">
-          <span className="mib-ledger__num">Table 1</span>
           <p className="mib-ledger__title" id="cv-t">Full coverage</p>
           <p className="mib-ledger__dek">
             Every headline grouped into this story, first to last: {story.headlines.length} from {story.sources}{' '}
@@ -251,8 +250,8 @@ export default function NewsStoryGroup() {
             <nav className="mib-rail mib-rail--sticky mib-rail--auto" aria-label="In this story">
               <p className="mib-rail__title">In this story</p>
               <ol>
-                {CHAPTERS.map(([id, label], i) => (
-                  <li key={id}><a href={`#${id}`}><span className="mib-rail__num">{String(i + 1).padStart(2, '0')}</span>{label}</a></li>
+                {CHAPTERS.map(([id, label]) => (
+                  <li key={id}><a href={`#${id}`}>{label}</a></li>
                 ))}
               </ol>
             </nav>

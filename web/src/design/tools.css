@@ -6,6 +6,13 @@
 .mb-tool__wait, .mb-tool__empty { margin: 0; font: 400 14px/1.55 var(--font-sans); color: var(--text-secondary); }
 .mb-tool__anchor { scroll-margin-top: 84px; }
 
+/* A "For teams" line (components/KitePulseRoute.jsx) brings no space of its
+   own, so on the assistants page (after its prose and after its tab card) and
+   on the token counter (after its last fold-out) it sat against what came
+   before it, 0px apart (measured 2026-12-22). It is a separate note, so it
+   stands apart from whatever it follows. */
+.mb-tool * + .mb-kp-route { margin-top: var(--space-32); }
+
 /* Fig. 1: a pointer layer finds the nearest dot; the hovered one grows */
 .mb-tool__plot { position: relative; }
 .mb-tool__hit { fill: transparent; cursor: pointer; }

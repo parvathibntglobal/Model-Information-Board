@@ -77,7 +77,7 @@ function Leaderboard({ axis, board }) {
       <p className="tpl-figlabel">
         {/* The board's label usually names the benchmark already ("Vals AI ·
             Vibe Code Bench"), and the picker above names it too. */}
-        <b>Fig. 1</b>{board.label}: {board.values.length} tracked {board.values.length === 1 ? 'model' : 'models'}, in the board&apos;s own order
+        {board.label}: {board.values.length} tracked {board.values.length === 1 ? 'model' : 'models'}, in the board&apos;s own order
       </p>
       <div className="tpl-std">
         <div className="mib-standings">
@@ -197,7 +197,7 @@ export default function BenchmarkBoards() {
       <Leaderboard key={`${axis.key}|${board.label}`} axis={axis} board={board} />
 
       <figure className="tpl-fig mb-bench__all">
-        <p className="tpl-figlabel"><b>Table 1</b>Every benchmark ({axes.length}): each board&apos;s first-placed tracked model, by the board&apos;s own position</p>
+        <p className="tpl-figlabel">Every benchmark ({axes.length}): each board&apos;s first-placed tracked model, by the board&apos;s own position</p>
         <div className="tpl-tablewrap">
           <table className="mib-table">
             <thead>

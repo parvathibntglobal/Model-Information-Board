@@ -22,6 +22,11 @@ import Colophon from './chrome/Colophon'
 import { SvgDefs } from './kit/Art'
 
 const CONTENTS = { display: 'contents' }
+// HOLD A SCREEN FOR THE PAGE (slop audit, 2026-12-23): while a page's code or
+// data loads, its skeleton is short, so the footer showed first and was then
+// pushed down. The page area is at least one window tall, so the footer starts
+// below the fold until there is content above it.
+const MAIN = { minHeight: '100vh' }
 
 export default function Shell({ session, onSignOut, bare = false, footer = true, children }) {
   if (bare) {
@@ -31,7 +36,7 @@ export default function Shell({ session, onSignOut, bare = false, footer = true,
           <a className="tpl-skip" href="#main">Skip to the content</a>
           <Masthead session={session} onSignOut={onSignOut} />
         </div>
-        <main id="main" tabIndex={-1}>{children}</main>
+        <main id="main" tabIndex={-1} style={MAIN}>{children}</main>
         {footer && <div className="mib-scope" style={CONTENTS}><Colophon /></div>}
       </>
     )
@@ -42,7 +47,7 @@ export default function Shell({ session, onSignOut, bare = false, footer = true,
         <a className="tpl-skip" href="#main">Skip to the content</a>
         <SvgDefs />
         <Masthead session={session} onSignOut={onSignOut} />
-        <main id="main" tabIndex={-1}>{children}</main>
+        <main id="main" tabIndex={-1} style={MAIN}>{children}</main>
         <Colophon />
       </div>
     </div>

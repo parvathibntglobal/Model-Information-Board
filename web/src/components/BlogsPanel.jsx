@@ -47,7 +47,7 @@ function day(iso) {
   if (!iso) return null
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? null
-    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 /** The run in progress, or the last one if it needs attention. */
@@ -170,7 +170,7 @@ function when(iso) {
   if (!iso) return '—'
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? iso
-    : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 const TABS = [

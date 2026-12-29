@@ -170,10 +170,10 @@ export default function IndustryStory({ domain, slug }) {
               <nav className="mib-rail tpl-toc" aria-label="In this story">
                 <p className="mib-rail__title">In this story</p>
                 <ol>
-                  {post.toc.map((t, i) => (
+                  {post.toc.map((t) => (
                     <li key={t.id}>
                       <a href={`#${t.id}`} data-toc={t.id} onClick={(e) => jump(e, t.id)}>
-                        <span className="mib-rail__num">{String(i + 1).padStart(2, '0')}</span>{t.label}
+                        {t.label}
                       </a>
                     </li>
                   ))}

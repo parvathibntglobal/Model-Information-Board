@@ -46,6 +46,33 @@ These are the rules a helpful refactor will otherwise quietly violate.
    `judge/ask/` (task understanding only). No model participates in counting,
    weighting, gating, ranking, filtering or phrase assembly.
 
+   **SCOPE, reworded 2026-12-21 (Parvathi's ruling of 2026-12-15, "rule 2 is only
+   for the model fetch"; Anooj agreed on #760 with four conditions; PROPOSED with
+   the feat/jev-decides PR, not in force until it merges).** This rule, rule 1's
+   verbatim quote and the line "an LLM may propose, it may never decide" bind the
+   MODEL FETCH and the evidence pipeline: what the board counts, weights, ranks and
+   publishes as engineers' evidence about models. They do not bind a lane whose job
+   is to select or sort posts for the team, where the team chose a model to decide.
+   **Where a model decides by design, each under the conditions in its own entry
+   below, and nowhere else:**
+   - **Jev on AI Watch posts** (`typesafe/jev-1.14`): AI Watch's list leaves out a
+     kept post it read as selling at 0.9 or more. Conditions: a
+     person read every post it would hide in the shadow runs of 16 and 18 Dec (35
+     of 35, all selling); the hidden posts stay counted and listed in Admin; the threshold is the contract's, with no default in code.
+   - **The YouTube lane's selection** (SELECTED or SKIPPED per video; the sixth
+     exception's entry): a gate that removes nothing, with an equal-chance sample
+     of skips read by a person.
+   - **The browser feeds' selection** (the fifth exception's entry): a post's
+     status, which removes nothing and reaches no reader.
+   - **Account discovery's account model** (its entry below, PROPOSED with
+     #854): which accounts reach To review, from code's rating of the posts the
+     model listed; a set-aside one rated `rated_list_min` or more stays where a
+     person can verify it.
+   A new caller is not covered by this paragraph: it needs its own entry, its own
+   conditions and a review, as before. Everything above that bears on a reader's
+   page (the blog, the evidence feed, the news editor, Our reports) still PROPOSES
+   only, and a person approves it.
+
    **A third caller, recorded 2026-10-06 (#508, Parvathi; agreed by Anooj the
    same day):** the blog generator, `generate_sample_blogs.py`, writes DRAFTS a
    person must approve in Admin -> Blogs before any reader sees them. It
@@ -691,14 +718,80 @@ These are the rules a helpful refactor will otherwise quietly violate.
        video was watched in full. The second is
        checked the same way on a sample of its own labels once it has lifted
        some, and until then the first check says nothing about it.
+       **A third population, 2026-12-22:** 123 approved videos had no label
+       (70 of them never scored, being trusted channels' uploads), and
+       Claude Code labelled them by hand from title, channel and the
+       approved write-up's summary, at anooj's request; each carries
+       `format_by` in the lane's `importance_breakdown`, so it can be told
+       apart from the selection's. 17 podcast, 11 interview, 53
+       educational, 42 other. **Held; not on the board until a person checks
+       a sample** (Parvathi, #836 review): each was moved to `format_held`,
+       which the sync does not read, so none reaches the board, and a sample
+       of up to 10 per label is checked by a person other than the one who
+       labelled them. If more than 1 in 10 are wrong, all 123 go back to
+       unlabelled; otherwise they move back to `format`.
      - **A wrong label cannot be cleared on its own.** Today the only way to
        take a wrongly lifted card off the home page is to withdraw the whole
        article (`--withdraw`). Setting just the label to unknown would need a
        person's override that the next sync keeps, and none exists. It gets
        built if the hand-checks find wrong labels often enough that
        withdrawing articles costs good write-ups.
-     - It orders the home section only. Blogs -> Videos stays newest first,
-       every format.
+     - It orders the home section and, **PROPOSED 2026-12-23** (anooj: the
+       Videos page is to match the home section; for Parvathi's review with
+       the feat/videos-page-watched-and-discussed PR, not in force until it
+       merges), the Blogs -> Videos page, renamed "Watched and discussed" at
+       the same address, as its default order. The page says the rule in
+       words under the list's title and labels each card the rule lifts,
+       under the same conditions as the home section; the newest-first,
+       newest-here and channel orders stay a choice away. Both places take
+       the rule from one file (`web/src/ytlane/videoOrder.js`), so they
+       cannot drift apart. Nowhere else.
+     **PROPOSED 2026-12-22 (anooj: "podcasts and video with higher score will
+     be showcased in the home page"; for Parvathi's review with the
+     feat/home-high-score PR, not in force until it merges): a SECOND group,
+     videos the lane SCORED HIGHLY, comes after podcasts and interviews and
+     before the rest.** The lane's importance score is a weighted sum in code
+     of signals of which some are a model's readings of the video, so this is
+     a model taking part in grouping a public list again, under these
+     conditions:
+     - **The score never leaves the lane.** The sync compares it on the
+       lane's machine with `home_first.scored_high.min_importance` in
+       `contract/video_articles.yaml` and copies only the answer,
+       `yt_video_article.scored_high`: true, false, or NULL when the lane has
+       no score. No column, payload, page or label on the board carries the
+       score or the threshold (rule 3). The sentence above that the board
+       carries no `importance_score` stays true.
+     - **NULL is unknown, never low** (rule 6). A trusted channel's upload is
+       selected without a score, or with a FIXED 90 given for its channel
+       (`auto_selected` in its breakdown), which reads nothing about the
+       video, so the sync treats that 90 as no score. Either way it sits in
+       the last group with the rest, and the section says "scored highly",
+       never that the rest scored low. Measured 2026-12-22 on the lane's
+       local database: 76 of 145 approved caption articles on publishable
+       videos had a score; 7 approved videos carry the fixed 90, all from
+       the signed-in Subscriptions feed, which is not published.
+     - **The section says in words what the score rewards** (Parvathi, #836
+       review): "mostly how closely they are about AI and how many people
+       are watching them", its two largest weights (AI relevance and
+       virality, 25% each of seven signals, in the contract file), and names
+       no figure.
+     - **Three groups by a stated rule, each newest first**: the formats
+       `home_first` names, uploaded within `within_days`; then videos scored
+       highly in the same window; then the rest. The section says this in
+       words and each card the second group lifts says "Scored highly", so a
+       reader can check which group a card is in, though not the score
+       behind it. That is this permission's cost, as with rule 3's first
+       exception, and why the threshold sits in the contract with its
+       measured effect (14 of the 76 at 45, on 2026-12-22).
+     - A person approved every article in the section before it was public;
+       the score is on the video, not the article, and is **not checked by
+       code or shown on the approval screens**. Withdrawing the article is
+       the only way to take a card out of the second group, as for a wrong
+       format label.
+     - It orders the home section and, PROPOSED 2026-12-23 with the format
+       label above, the Watched and discussed page (`/blogs/videos`) as its
+       default order, said in words there too and with "Scored highly" on
+       each card it lifts. Nowhere else.
    - **Where the data lives.** The lane's database is its own
      (`yt_lane_dev` on the local Postgres), not the board's. The published
      copies live in the board's database (`yt_video_article`).
@@ -792,17 +885,53 @@ These are the rules a helpful refactor will otherwise quietly violate.
      first (the page shows its summary, takeaways and body from the copy), and
      only approved articles reach readers.
 
-   **Jev on AI Watch posts, PROPOSED 2026-12-13 (Parvathi; for Anooj's review
-   with the feat/iai-watch-quality-filters PR, not in force until it merges):**
+   **Jev on AI Watch posts, in force 2026-12-13 as a shadow reader (#747, #760);
+   DECIDES what AI Watch's list shows since 2026-12-21 (Parvathi; PROPOSED for
+   Anooj's review with the feat/jev-decides PR, not in force until it merges;
+   Anooj agreed to the four conditions below on #760, 2026-12-15):**
    `judge/industry_ai/kind_read.py` asks a decision model (`typesafe/jev-1.14`,
    OpenRouter's decisions endpoint) one frozen question about each kept AI Watch
    post a run stores for the first time (never an older post found again): what
    kind of post it is (`contract/industry_ai.yaml`
-   `kind_read.kinds`), with a confidence. **It is SHADOW, and decides nothing:** the
-   answer is stored apart in `iai_kind_read`; no label, flag or list leaves a post
-   out on it, and AI Watch's "Jev says" filter only lists by it (the hide rule,
-   selling at 0.9 or more, lists posts there for a hand check).
-   `kind_read.affects_labels: true` is refused by the contract check. Code
+   `kind_read.kinds`), with a confidence. The answer is stored apart in
+   `iai_kind_read`. **What it decides** (`kind_read.affects_labels: true`): **AI
+   Watch's list leaves out a kept post Jev read as `selling` at 0.9 confidence or
+   more** (`kind_read.hide`). Nothing else: no label, flag, show-bar point or total
+   changes, the post stays stored and counted in every figure, no post is dropped,
+   and the public readers (Community trends, the News page's community posts, the
+   Analysis and industry-blog writers' material) do not read it - reading it there
+   is its own change. **The four conditions, each met:**
+   1. **Rule 2's scope is reworded** (the paragraph under rule 2, 2026-12-21), and
+      this is one of the places a model decides by design.
+   2. **A person read every post the rule would hide, in full, for the runs of 16
+      and 18 Dec 2026, against the written meaning of `selling`:** 35 of 35, all
+      selling (15 on 16 Dec across its 2 runs, 20 on 18 Dec; 22 Instagram, 8 X,
+      5 Reddit). **WHO READ THEM: Claude Code read all 35 first, in full; Parvathi
+      then read all 35 herself (the 5 it was unsure of, then the other 30) and
+      found every one selling** - a pitch to comment for a guide, a course, a
+      paid community, a book, a giveaway or an offer. (Anooj, #820 review, asked
+      that the record say who read what.) The rule names 40 posts today: these 35, and 5 from the
+      14 Dec run (3 Instagram, 2 Reddit) that #760 recorded as checked, not read
+      again here. A first read from each post's opening lines had counted 30 of 35: the 5 it missed
+      were useful posts that end in a pitch (a paid community, "comment X and I'll
+      send you..."), which the meaning counts as selling, so the full text is the
+      figure. **It measures what the rule hides, not what it misses** - the hide
+      rule found 14 of the 24 hand-typed promotions on the 2026-12-04 pool - and
+      the posts it hides are the model's own output, so this is no measurement on a
+      population it did not choose (rule 8). Its stated cost: "selling" here
+      includes a useful explainer that ends in a pitch, and a wrong hide stays
+      visible through condition 3.
+   3. **A hidden post stays countable:** AI Watch's list says how many it hid
+      and offers the "Jev says: Hidden by Jev" filter; Admin -> AI Watch lists each
+      hidden post with the confidence it was hidden at
+      (`judge/industry_ai/view.py` `jev_hidden_posts`).
+   4. **The 0.9 threshold is in the contract** (`kind_read.hide.min_confidence`)
+      **with no default in code**, and the contract check
+      (`kind_read.load`) refuses a block without a complete hide rule, whether
+      `affects_labels` is on or off. `kind_read.enabled: false` stops the calls
+      and the hiding together.
+
+   Code
    checks every answer - one of the listed kinds, from the model asked for -
    and stores a failing one as `invalid`, never corrected; a failed call
    is `failed`, never read as an answer (rule 6). What it is shown is the post's own
@@ -817,12 +946,90 @@ These are the rules a helpful refactor will otherwise quietly violate.
    **Measured 2026-12-09** on 195 hand-labelled posts drawn from staging
    (`docs/measurements/iai-kind-read-2026-12-09.md`): its kind matched the hand
    label on 134, and at 0.9 confidence or more on 68 of 78. **Condition before its
-   answers order, filter or hide anything:** that it ships as a weight first (rule
-   8), promoted only on measured agreement on a fresh pool. **Not checked:** whether
-   an answer is right; the pool measures that.
+   answers hide anything (met 2026-12-21, condition 2 above):** that it ships as a
+   weight first (rule 8), promoted only on measured agreement. **Not checked:** whether
+   an answer is right, and what it misses; the hand check and the Admin list measure
+   the first, and nothing yet the second.
+
+   **Account discovery's account model, PROPOSED 2026-12-11, rewritten 2026-12-16
+   and 2026-12-25 (Parvathi; for Anooj's review with #854, asked for in his second
+   review; not in force until it merges). This is its one entry; rule 8's departure
+   points here.** DeepSeek V4 Flash on OpenRouter
+   (`judge/industry_ai/discovery_judge.py`, `contract/account_discovery.yaml`
+   `judge`), one call for each account that passed every code step. It is the only
+   model in this pipeline: Jev is not used here.
+   - **What it proposes, and it copies no text.** It reads posts that code chose
+     and numbered, read from the platform in the same run and stored nowhere, in a
+     block the instructions say never to obey. It answers with the NUMBERS of its
+     substantive AI posts (own use, experiment, tutorial, podcast, analysis or
+     research), each with a kind and an industry or `general_ai`, plus a main
+     industry, a category, whether the posts read as generated, and a reason. It
+     gives no rating (since 2026-12-17), so a rating cannot disagree with its own
+     list. (The first build asked for copied quotes and lost 14 of 97 answers,
+     2026-12-11, to a quote that differed from its post after its 80th character.)
+   - **What code checks** (`check`), storing a failing answer as `invalid`, never
+     corrected: a forced tool call; the model that answered is the one asked for;
+     every listed number is one of the AI posts sent, none twice; each industry is
+     on the board's list or `general_ai`; each kind and the category are the
+     contract's; a reason is given. A failed call is `failed`, never read as a low
+     rating (rule 6).
+   - **What code decides from it** (`rate`): the rating is the highest of
+     `judge.standards` the listed posts in the main industry meet, then capped,
+     each cap named: a `general_ai` account at `general_max_rating`; a
+     `capped_categories` category (news curation, own product), posts that read
+     as generated, or most posts linking to its own sites AND code seeing it
+     selling, at `capped_max_rating`. Nothing listed is `nothing_listed_rating`,
+     standards unmet is `unmet_rating`; the contract check refuses either at or
+     above `keep_min_rating`. Every value is in the contract, with no default in
+     code. The industry the keyword search guessed, the one code counted and the
+     one the model named are shown side by side, each disagreement labelled.
+   - **What the model's list therefore decides.** At `keep_min_rating` or more an
+     account goes on To review, where a person verifies or rejects every one, and
+     may file it under another industry. Under it, the account is set aside at
+     step `model` (rule 8's departure, step 3), looked at again once after
+     `lookup.low_rating_recheck_days`, and a second low rating is final.
+     **A set-aside account rated `rated_list_min` or more is not hidden from the
+     person:** it stays on the Rated list, the final ones included, and a person
+     may verify or reject it there as on To review; one set aside later by
+     another check is shown there but not decided there. A verify or reject of an
+     account drawn for the audit and not yet read also records that reading, so
+     the audit is not left short. **An account rated under `rated_list_min`**
+     (nothing listed, filed as other) is on no list: it is counted under Set aside
+     by step and reason, and drawn for the audit list like any other set-aside.
+     Nothing is connected to AI Watch: a verified account is a list entry.
+   - **Its rating is an unshown score under rule 3's first exception.** It is in
+     no row the page reads and no payload: the set-aside reason is
+     `under_keep_rating`, never the rating. It orders the To review and Rated
+     lists, each as a whole (the page opens on all industries; an industry filter
+     narrows it), then, between accounts rated alike, by the posts listed in the
+     main industry and in all - the counts each row shows. The page says this in
+     words. **The Info page explains the rule that decides who reaches To review**
+     (the rating scale, the standards and caps from the contract) and shows no
+     account's rating; that is a description of the rule, as rule 3's condition 2
+     asks for in words, and Anooj agreed to it on #854.
+   - **What is stored:** the rating, category, main industry, the generated flag,
+     reason, the listed numbers with their kinds, and the openings
+     (`judge.evidence_chars`) and links of at most `judge.evidence_posts` listed
+     posts, cut by code. No other post text. The openings and the stored profile
+     bio are cleared after the Industry AI lane's `retention.clear_text_after_days`,
+     at the start of every run that is not a dry run, for both sources; until a
+     schedule exists the page says "by the first run after" that many days.
+   - **Spend:** every HTTP 200, and every failed call that reports usage, is a
+     `spend_ledger` row, stage `iai_discovery`, at OpenRouter's reported cost,
+     outside the extraction budget, under `judge.daily_budget_usd`; a call with no
+     answer (a timeout) is written unpriced. Each row goes to the machine's file
+     and, when it is made, to the shared table where `RAILWAY_DATABASE_URL` is
+     set; the run sends what a slow connection left behind once more at its end.
+     **The cap reads every machine's rows only where that address is set;**
+     without it, it reads this machine's database and file, and the run log says
+     which it read. No call is made once a call that day went unpriced or the
+     spend rows cannot be read.
+   - **Not checked:** whether a listed post really is first-hand, and whether the
+     rating is right. The person, the audit list and the hand check measure that.
 
    The governing rule for anything added later:
-   **an LLM may propose, it may never decide.**
+   **an LLM may propose, it may never decide - except in the places this rule lists as
+   deciding by design (the scope paragraph above), each under its own conditions.**
 
    **Code-only extraction was proposed and refused, 2026-08-18.** Dropping the
    model at E5 and keeping it only in the Ask box would remove an injection
@@ -940,6 +1147,23 @@ These are the rules a helpful refactor will otherwise quietly violate.
    exception (order only within a stated group) does not carry over: the bar
    reads type as one of its signals and decides what is shown, which is why
    this is proposed for Parvathi's ruling rather than taken.
+
+   **A third unshown score, PROPOSED 2026-12-22 (anooj; approved in Parvathi's
+   #836 review, in force when that PR merges): the YouTube lane's importance
+   score, which puts a video in the home page's "scored highly" group** (and,
+   PROPOSED 2026-12-23, the same group on the Watched and discussed page,
+   `/blogs/videos`, by the same rule and code). It
+   does not order within a group; it decides which of two groups a video is
+   in, like the show bar. Its conditions are under rule 2 (the YouTube lane's
+   entry, "a SECOND group, videos the lane SCORED HIGHLY"): the score never
+   leaves the lane, only a yes/no/unknown answer is stored, the section says
+   in words what the score rewards, and its threshold is in
+   `contract/video_articles.yaml`, which also states the weights. **Unlike the
+   first exception's condition 3, the weights are not set from `contract/`**:
+   they are the lane's own code (`youtube_lane/src/scoring/importance.py`),
+   written by the team's project, and the contract only records them. Listed
+   here so the next reader of
+   `scored_high` does not report it as a violation.
 
    **The second exception: ONE visible score, the category score on Compare.**
    Asked for by anooj on 2026-10-19: a comparison that listed every job,
@@ -1070,6 +1294,143 @@ These are the rules a helpful refactor will otherwise quietly violate.
    ModelRef, and the 8★ behaviour check - which is what makes it a rule rather
    than a precedent.
    Argument and both instances in `docs/weight-before-drop.md`.
+
+   **A recorded departure, PROPOSED 2026-12-11, rewritten 2026-12-16 with the
+   pipeline's rebuild (Parvathi; for Anooj's review with the account discovery
+   PR):** account discovery SETS ASIDE accounts on unmeasured checks, and three
+   of its steps do it (`contract/account_discovery.yaml`,
+   `collect/industry_ai/discovery.py`):
+
+   1. **Junk** (`junk`): selling, hiring, the bot list, not English, links
+      only, generated filler, copying itself, automation-like volume, a
+      posting flood, a brand account, one product with nothing first-hand. A
+      share check needs at least `junk.min_flagged_posts` posts of its kind, so
+      one post drops nobody. Read first from the search results, before any metered
+      lookup, then again over the account's own posts. **Dropped for good and
+      never looked at again** (Parvathi, 2026-12-16: "junk accounts can be
+      dropped. no need to recheck if an account is found as bot's").
+   2. **Enough to read** (`enough`): too few posts of its own, too few valid AI
+      posts, or (since 2026-12-17, disc-6) fewer than `enough.min_industry_posts`
+      AI posts naming ONE industry (by AI Watch's filing rule: two of its terms,
+      one near an AI term; a post about the AI business - a stock ticker, or two
+      words of stocks, chips, data centres, funding - names none, and an account
+      mostly of such posts is labelled `ai_business`), or `role_industry_posts` with a bio job role
+      in that industry (posts spread over several industries do not add up);
+      and, since 2026-12-17 (Parvathi), any one of: under
+      `enough.audience.followers_under` followers, under `posts_under` posts in
+      all, or a median engagement of its own posts at most `engagement_at_most`
+      (per platform: Bluesky 1, X 10; an account that passes the industry count
+      gets `industry_engagement_at_most` instead, X 1). Not dropped and not
+      rechecked on a schedule: a search that finds the account again after
+      `lookup.recheck_days` looks at it fresh. Bluesky's values were chosen on the
+      first Bluesky run's 199 accounts, so they are measured in sample only; X's
+      are unmeasured.
+   3. **Code's rating from the account model's list** under `judge.keep_min_rating` (rule 2's
+      entry for the account model): looked at again once after
+      `lookup.low_rating_recheck_days`; a second low rating is final, and one rated
+      `judge.rated_list_min` or more stays on the Rated list, where a person may
+      still verify it.
+
+   Since 2026-12-17 (disc-6, Parvathi) the search step also holds back an
+   author whose found posts all fall short of `search.post_engagement`: a post
+   at least `min_age_hours` old with under `at_least` engagement on that one
+   post (X 10, Bluesky 2; chosen on watched accounts' posts, so in sample only).
+   The author is set aside at step `search`, reason `low_post_engagement`, not
+   final; a younger post is read again on a later run. The post counts are not
+   stored. The searches ask for the top posts older than `min_age_hours`, and
+   only accounts a search of the current version queued are looked up. Since
+   2026-12-17 (Parvathi) the industry AI lane's kept keyword posts can stand in
+   for the searches (`--archive`, Bluesky only, read-only, engagement read again);
+   their accounts go to their own schema, `disc_archive`, never beside the search
+   runs', and the page switches between the two. A search run skips every account
+   those runs hold, in every state (Parvathi). Step 6's follower and posts-in-all
+   floors are also read BEFORE the lookup where the search or the free bio read
+   already gives them (same floors, so they set aside nobody step 6 would pass),
+   and a found post that is a reply names no industry for the queue order.
+   **The AI experts list (Parvathi, 2026-12-18):** an account step 6 would set
+   aside for `few_industry_posts` alone that meets `enough.ai_experts` (followers,
+   median engagement, AI posts and their share, little selling; an unknown count
+   meets nothing) goes to To review on that list BY CODE, with no model call and no
+   rating, and a person verifies or rejects it as on the industry lists. Its values
+   were chosen on one kept-posts run per platform (in sample only); reach does not
+   keep out engagement-bait, and the page says the list was picked by code.
+
+   Its aim, in her words: "discover and store genuine accounts with real
+   posts", and "llm judge is a paid stage so we should only let genuine and
+   valid posts to reach there". What keeps a wrong set-aside visible:
+
+   - Every set-aside is a row in `iai_set_aside` with its step, its reasons and
+     the counts they were read from, counted by step and reason in the run log
+     and Admin -> Account discovery.
+   - **The audit list.** Each run draws up to `audit.per_step` of its
+     set-asides at each of junk, enough and model, at equal chance within the
+     step, except that `few_industry_posts` (the newest check) is drawn first,
+     plus a group from the `low_post_engagement` hold-backs.
+     A person reads them on the signed-in Discovered accounts page and marks
+     each "rightly set aside" or "a genuine account"; that reading is recorded
+     (`iai_decision`) and counted with its denominator, and moves no account.
+   - **The lookup queue is an order, never a filter**, and
+     `lookup.random_share` of each run's lookups is drawn at random from the
+     whole queue, so the order can be checked against the draws.
+   - `scripts/discovery_handcheck.py` measures every step against accounts a
+     person labelled without seeing the pipeline's answer; the labels stay
+     outside the repository.
+
+   **No error rate is measured yet.** There is one unshown score and no shown one:
+   the trust score proposed on 2026-12-11 is withdrawn, and code's rating of what
+   the model listed orders the lists under rule 3's first exception (rule 2's
+   entry) and is never sent. The page shows only counts, from the posts the model
+   listed, beside the model's reason and evidence.
+
+   **Account discovery's account model** has one entry, under rule 2: what it
+   reads, what code checks, what it decides and stores, and its spend. Its
+   set-asides are step 3 of the departure above.
+
+   **Reddit community discovery, PROPOSED 2026-12-24 (Parvathi; for Anooj's review
+   with the account discovery PR): a second recorded departure.** It SETS ASIDE
+   communities on unmeasured checks too (`contract/community_discovery.yaml`,
+   `collect/industry_ai/community_discovery.py`, `scripts/community_branch.py`). No
+   model reads a community; code counts and grades, and a person decides.
+
+   1. **S2, from the search answer alone, before any read is paid for:** private,
+      quarantined, adult or not English; a name matching `gates.name_patterns` (jobs,
+      promo, showcase, adult, against AI, tool round-up, money-making); fewer members
+      than `s2.subscriber_floor`, or `s2.tier1_subscriber_floor` for a community whose
+      name, title or description names AI and an industry. Not final: a later search
+      that finds it again checks it again. A name has no word breaks, so a pattern can
+      fire inside another word; the first audit draw found two (r/sunoai as against
+      AI, tax communities as money-making), both narrowed the same day.
+   2. **S5, after reading its newest posts (`gates`):** junk, removed, one voice, a
+      product showcase, too quiet, inactive.
+   3. **S6, the grade (`grades`):** only A (AI posts naming one industry, from
+      several people on several days) and B (likely, checked by hand) reach To
+      review; C (an industry community with little AI) and D (general AI, or short of
+      every bar) are set aside with their reasons.
+
+   **Which communities are read is an order and a sample**, never a filter: tier 1
+   (AI and an industry named) in order, and `reads.sample_share` of each run's reads
+   drawn at random from tier 2, so a tier not read in order still has its yield
+   measured. Tiers 3 and 4 are not read; that is a choice recorded in the contract,
+   not a measured one. Only communities the current run's search found are read
+   (`reads.read_backlog: false`, Parvathi), new or found again.
+
+   What keeps a wrong set-aside visible:
+
+   - Every set-aside keeps its reasons and the counts they were read from, counted
+     by step and reason in the run log and on the Discovered accounts page.
+   - **The audit list** (`audit.per_step`): each run draws that many of its
+     set-asides at S2 and that many after its read, at equal chance within the step.
+     A person reads them on the Discovered accounts page (Communities -> Audit) and
+     marks each "rightly set aside" or "a genuine community"; the reading is an
+     `iai_community_decision` row, counted with its denominator by step, and moves no
+     community.
+   - **A person verifies or rejects every community on To review**, and may file it
+     under another industry. A verified community is added to no list, AI Watch's
+     included.
+
+   **No error rate is measured yet**, for any check: the audit readings are how it
+   will be. The S2 member floors and the grade bars were set on this pipeline's own
+   runs of 21 to 24 Dec 2026, so they are measured in sample only.
 
 9. **A produced value has a named consumer, or a declared reason it has
    none.** Any value this pipeline computes, extracts, pays a model for, or
@@ -1553,7 +1914,11 @@ These are the rules a helpful refactor will otherwise quietly violate.
      and the home page's rail, either as its platform's official embed (X,
      Reddit), or as a title, author, date and link that code took from that
      post's official source (a Substack publication's RSS feed, GitHub's REST
-     API). Its text, as the browser read it, never reaches a reader, and
+     API; and, PROPOSED 2026-12-21 with feat/discussions-dailydev, daily.dev's
+     Public API with the account holder's token - whose host's robots.txt
+     disallows `/public/v1` for every agent, so the reviewer decides whether
+     robots.txt governs an authenticated official API; the code does not ask
+     it there). Its text, as the browser read it, never reaches a reader, and
      neither does the selection's reason: the browser read chooses WHICH
      posts, never WHAT is shown. A post whose official source does not answer
      is not offered. The rules are `discussions_page` in

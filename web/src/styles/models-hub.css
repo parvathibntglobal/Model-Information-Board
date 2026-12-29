@@ -89,8 +89,11 @@
 
 /* The evidence feed: the /evidence items (evidence.css), two to a row. */
 .mh-feed-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:var(--s2) 0}
-.mh-feed-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--s5)}
-.mh-feed-grid .ev-item{border-bottom:1px dotted var(--border-soft);padding:var(--s3) 0}
+/* 20px inside each card and 16px between rows (slop audit, 2026-12-23): with
+   no side padding the words touched each card's coloured edge, and the rows
+   stacked with no gap. */
+.mh-feed-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px var(--s5)}
+.mh-feed-grid .ev-item{border-bottom:1px dotted var(--border-soft);padding:var(--s3) 20px}
 .mh-feed-grid .ev-text{font-family:var(--nx-serif);font-size:16px;line-height:1.5}
 .mh-feed .mh-more{display:inline-block;margin-top:var(--s2)}
 

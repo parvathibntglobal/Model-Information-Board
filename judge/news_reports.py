@@ -53,6 +53,7 @@ import yaml
 
 from judge import kite_pulse_mix as kpm
 from judge import news, news_stories
+from judge import writer_habits as wh
 from judge.feed import checks as fc
 from judge.industry_ai.view import WATCH_ARM
 
@@ -103,6 +104,13 @@ def rules(contract: dict[str, Any] | None = None) -> dict[str, Any]:
     for k in ("prompt_max_chars", "max_bytes"):
         if not isinstance(pic.get(k), int) or pic[k] <= 0:
             raise ValueError(f"contract/news_reports.yaml: picture.{k} must be a positive integer")
+    if pic.get("store_format") not in ("webp", "as_returned"):
+        raise ValueError(
+            "contract/news_reports.yaml: picture.store_format must be webp or as_returned"
+        )
+    q = pic.get("store_quality")
+    if pic["store_format"] == "webp" and (not isinstance(q, int) or not 1 <= q <= 100):
+        raise ValueError("contract/news_reports.yaml: picture.store_quality must be 1-100 for webp")
     if not isinstance(pic.get("daily_budget_usd"), (int, float)) or pic["daily_budget_usd"] <= 0:
         raise ValueError("contract/news_reports.yaml: picture.daily_budget_usd must be positive")
     if not isinstance(pic.get("refuse_words"), list) or not pic["refuse_words"]:
@@ -397,7 +405,7 @@ def export_pack(
 
     # 7. KITE PULSE (2026-12-14, anooj; contract/kite_pulse_mix.yaml): the product
     # overview as a citable source - the only one a Kite Pulse section's product
-    # facts and its address may come from - and whether the next report must,
+    # facts may come from - and whether the next report must,
     # may or must not be a Kite Pulse piece, read from our own stored reports.
     kite_pulse = None
     if kpm.applies("news_reports"):
@@ -405,8 +413,10 @@ def export_pack(
         refs[KP_REF] = _ref(
             "product",
             kp["name"],
-            f"{kp['name']} ({kp['domain']}). " + kpm.overview_text(),
-            credit={"kind": "link", "label": kp["name"], "title": kp["name"], "url": kp["url"]},
+            f"{kp['name']}. " + kpm.overview_text(),
+            # Links to the home page's Kite Pulse section: there is no public site
+            # (contract/kite_pulse_mix.yaml, product.home).
+            credit={"kind": "link", "label": kp["name"], "title": kp["name"], "url": kp["home"]},
             own_words=True,
         )
         if reports_conn is None:
@@ -616,6 +626,28 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
         counts.append("no paragraphs")
     part("length", counts)
 
+    # WRITER HABITS (contract/writer_habits.yaml; writing handover,
+    # 2026-12-22): a label before the headline, stage directions, long dashes.
+    # Our own words only: a quote block is a publisher's and is not read.
+    habits = [f"headline: {w}" for w in wh.title_problems(report.get("headline") or "")]
+    habits += [f"standfirst: {w}" for w in wh.prose_problems(report.get("standfirst") or "")]
+    read = [report.get("headline") or "", report.get("standfirst") or ""]
+    for n, block in enumerate(body, 1):
+        own = block.get("h") if "h" in block else block.get("p") if "p" in block else None
+        if isinstance(own, str):
+            habits += [f"body:{n}: {w}" for w in wh.prose_problems(own)]
+            read.append(own)
+    # A capped phrase ('in our view') is counted over the whole report.
+    habits += [f"report: {w}" for w in wh.piece_problems(read)]
+    part("habits", habits)
+    # ADVICE (writer_habits.yaml `advisory`; Parvathi, #853 review): reported
+    # beside the parts, never one of them, so it refuses nothing (rule 8).
+    advice = [f"standfirst: {w}" for w in wh.advisory_problems(report.get("standfirst") or "")]
+    for n, block in enumerate(body, 1):
+        own = block.get("p") if "p" in block else None
+        if isinstance(own, str):
+            advice += [f"body:{n}: {w}" for w in wh.advisory_problems(own)]
+
     # A FOLLOW-UP names the earlier piece it continues; it must be one of the
     # report's sources, so what it says about the earlier piece is checked too.
     follows = None
@@ -709,7 +741,9 @@ def check(report: dict[str, Any], pack: dict[str, Any]) -> dict[str, Any]:
             # report, and by kite_pulse_mix.recent through the stored text.
             "kite_pulse": is_kp,
         }
-    return {"ok": ok, "parts": parts, "public": public}
+    # `advice` is read by scripts/news_reports.py (ingest's printout) and by the
+    # reporter skill's check_all; it is not stored, and it never sets `ok`.
+    return {"ok": ok, "parts": parts, "public": public, "advice": advice}
 
 
 def _kp_parts(report: dict[str, Any]) -> list[kpm.Part]:
@@ -780,6 +814,7 @@ def store(
     make_picture=None,
     resolve_photo=None,
     batch: bool = False,
+    ledger_dsn: str | None = None,
 ) -> dict[str, Any]:
     """Check and keep one report: `proposed` when every part passes, otherwise
     `refused` with its reasons. Refuses a day's report past `per_day_max` -
@@ -838,7 +873,13 @@ def store(
 
             def make_picture(prompt, alt, run_id):
                 return generate(
-                    conn, prompt=prompt, alt=alt, pic=r["picture"], run_id=run_id, now=now
+                    conn,
+                    prompt=prompt,
+                    alt=alt,
+                    pic=r["picture"],
+                    run_id=run_id,
+                    now=now,
+                    ledger_dsn=ledger_dsn,
                 )
 
         try:
@@ -885,7 +926,9 @@ def store(
             PIPELINE_VERSION,
         ),
     )
-    return _one(conn, report_id)
+    row = _one(conn, report_id)
+    row["advice"] = verdict["advice"]
+    return row
 
 
 def for_review(conn, *, limit: int = 40) -> dict[str, Any]:

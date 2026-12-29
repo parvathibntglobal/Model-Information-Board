@@ -69,7 +69,7 @@ function Section({ n, children, note }) {
       <div className="mib-annotated">
         <div className="mib-annotated__row">
           <div>
-            <h2 className="tpl-mh" id={`${id}-h`}><span className="tpl-mh__no">§{n + 1}</span>{title}</h2>
+            <h2 className="tpl-mh" id={`${id}-h`}>{title}</h2>
             {children}
           </div>
           <div className="mib-annotated__margin">
@@ -102,7 +102,7 @@ export default function Methodology() {
                 <li aria-current="page">How we count reports</li>
               </ol>
             </nav>
-            <h1 className="tpl-mx__title" id="h1-mt">How we count engineer <span className="mib-underline mib-underline--ink">reports</span></h1>
+            <h1 className="tpl-mx__title" id="h1-mt">How we count engineer <span className="mib-underline">reports</span></h1>
             <p className="tpl-mx__meta">{SECTIONS.length} sections · each one describes what the board&apos;s code does</p>
             <p className="tpl-mx__lead">
               We read what engineers write publicly about the AI models they use, <span className="mib-highlight">check every
@@ -123,8 +123,8 @@ export default function Methodology() {
         <nav className="mib-rail mib-rail--strip tpl-strip" aria-label="Sections">
           <p className="mib-rail__title">The method</p>
           <ol>
-            {SECTIONS.map(([id, title], i) => (
-              <li key={id}><a href={`#${id}`}><span className="mib-rail__num">§{i + 1}</span>{title}</a></li>
+            {SECTIONS.map(([id, title]) => (
+              <li key={id}><a href={`#${id}`}>{title}</a></li>
             ))}
           </ol>
         </nav>
@@ -133,10 +133,10 @@ export default function Methodology() {
           <Section n={0} note={['Never named', 'A withheld platform is counted in the totals and is never quoted, linked or named on a page.']}>
             <p>
               Public posts by engineers about AI models they used in real work
-              {platforms && platforms.length > 0 ? <>, on platforms including {platforms.join(', ')}</> : null}.
+              {platforms && platforms.length > 0 ? <>, on platforms including {platforms.length > 1 ? `${platforms.slice(0, -1).join(', ')} and ${platforms[platforms.length - 1]}` : platforms[0]}</> : null}.
               Some platforms we read are never named, quoted or linked on this site. Their reports count towards the
-              totals, so a model with 20 people behind it shows 20, but nothing on a page says which platform a report
-              came from.
+              totals, so a model with 20 people behind it shows 20, but for those platforms nothing on a page says
+              where a report came from.
             </p>
           </Section>
 
@@ -177,7 +177,7 @@ export default function Methodology() {
               rating.
             </p>
             <figure className="tpl-fig tpl-mfig mb-mt__fig">
-              <p className="tpl-figlabel"><b>Fig. 1</b>The words beside a model, and when each is used</p>
+              <p className="tpl-figlabel">The words beside a model, and when each is used</p>
               <div className="mib-table-scroll" role="region" aria-label="The words we use" tabIndex={0}>
                 <table className="mib-table">
                   <thead><tr><th scope="col">Words</th><th scope="col">When</th></tr></thead>
@@ -196,9 +196,9 @@ export default function Methodology() {
             <p>
               Prices, context windows and features are what providers advertise; each model&apos;s page shows{' '}
               <a href="https://openrouter.ai/models" target="_blank" rel="noreferrer">OpenRouter</a>&apos;s listing. They are
-              shown beside the reports and never mixed into them. There is no overall score, no paid placement, and
-              the site sells no model. The one score on the site, on <Link to="/compare">comparisons</Link>, is worked
-              out from these counts for each category, and shows the counts beside it.
+              shown beside the reports and never mixed into them. There is no overall score for a model, no paid
+              placement, and the site sells no model. The <Link to="/compare">comparison page</Link> works out one
+              figure per category from these counts, and shows the counts beside it.
             </p>
           </Section>
 

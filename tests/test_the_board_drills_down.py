@@ -362,7 +362,7 @@ class TestTheRowSaysWhatItCounted:
         js = _views()
         assert "function listIntro(item)" in js
         assert "model${n===1?'':'s'}, named in" in js
-        assert "voice${voi===1?'':'s'}" in js
+        assert "engineer${voi===1?'':'s'}" in js
 
     def test_the_ordering_is_named_as_a_count(self):
         assert "which is a count" in _views()
@@ -594,7 +594,7 @@ class TestTheOrderingIsThreeGroups:
         assert "more`" in js and "consistently say it worked come first" in js
         assert "counts`" in js and "for less than the same record on many" in js
         assert "No score is shown: each row shows its counts." in js
-        assert "single positive report, however many problem reports it also has" in js
+        assert "single working report, however many problem reports it also has" in js
         assert "extractor\u2019s reading of each quote" in js
 
     def test_the_intro_names_no_formula(self):

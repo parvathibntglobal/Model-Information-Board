@@ -78,7 +78,7 @@ TITLE_MAX = 200
 #: withdrawn_reason) is not here.
 FIELDS = ("yt_video_id", "title", "summary", "body", "key_takeaways", "tags",
           "categories", "topics", "channel_name", "yt_channel_id", "thumbnail_url",
-          "video_published_at", "lane_updated_at", "video_format")
+          "video_published_at", "lane_updated_at", "video_format", "scored_high")
 #: The lane selection's format labels (youtube_lane/src/agents/lane_rules.py
 #: FORMATS); the table's CHECK holds the same four. None = no label given.
 FORMATS = ("podcast", "interview", "educational", "other")
@@ -98,17 +98,17 @@ _JSON = ("key_takeaways", "tags", "categories", "topics")
 _STORED_SQL = (
     "SELECT article_id, yt_video_id, title, summary, body, key_takeaways, tags, categories, "
     "topics, channel_name, yt_channel_id, thumbnail_url, video_published_at, lane_updated_at, "
-    "video_format, withdrawn_at, withdrawn_reason FROM yt_video_article")
+    "video_format, scored_high, withdrawn_at, withdrawn_reason FROM yt_video_article")
 _INSERT_SQL = (
     "INSERT INTO yt_video_article (article_id, yt_video_id, title, summary, body, "
     "key_takeaways, tags, categories, topics, channel_name, yt_channel_id, thumbnail_url, "
-    "video_published_at, lane_updated_at, video_format) "
-    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)")
+    "video_published_at, lane_updated_at, video_format, scored_high) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)")
 _UPDATE_SQL = (
     "UPDATE yt_video_article SET yt_video_id = %s, title = %s, summary = %s, body = %s, "
     "key_takeaways = %s, tags = %s, categories = %s, topics = %s, channel_name = %s, "
     "yt_channel_id = %s, thumbnail_url = %s, video_published_at = %s, lane_updated_at = %s, "
-    "video_format = %s, synced_at = now(), "
+    "video_format = %s, scored_high = %s, synced_at = now(), "
     "withdrawn_at = NULL, withdrawn_reason = NULL, withdrawn_note = NULL "
     "WHERE article_id = %s")
 
@@ -132,7 +132,40 @@ def home_first(path: Path = CONTRACT) -> dict:
     if not (isinstance(days, int) and not isinstance(days, bool) and days > 0):
         raise ValueError(
             f"{path.name}: home_first.within_days must be a positive whole number")
-    return {"formats": list(formats), "within_days": days}
+    _scored_high_min(raw, path)
+    # `scored_high: True` says the second group is on; the threshold itself is
+    # never sent (scored_high_min, rule 3).
+    return {"formats": list(formats), "within_days": days, "scored_high": True}
+
+
+def _scored_high_min(raw: dict, path: Path) -> float:
+    block = raw.get("scored_high")
+    value = block.get("min_importance") if isinstance(block, dict) else None
+    if not (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and 0 < value <= 100):
+        raise ValueError(f"{path.name}: home_first.scored_high.min_importance must be a "
+                         "number above 0 and at most 100 (the lane's importance score)")
+    return float(value)
+
+
+def scored_high_min(path: Path = CONTRACT) -> float:
+    """The lane importance score at or above which a video is "scored highly"
+    (contract/video_articles.yaml `home_first.scored_high`). Read only by
+    scripts/sync_yt_video_articles.py on the lane's machine, which stores the
+    answer, never the score; no payload carries this number (rule 3). Refuses a
+    missing or malformed value rather than defaulting (rule 12)."""
+    raw = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("home_first")
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path.name}: home_first is missing")
+    return _scored_high_min(raw, path)
+
+
+def scored_high(score: Any, minimum: float) -> bool | None:
+    """The answer the board stores for one video: None when the lane has no
+    score (never read as low, rule 6), else whether it reaches `minimum`."""
+    if score is None:
+        return None
+    return float(score) >= minimum
 
 
 def validate(row: dict) -> list[str]:
@@ -164,6 +197,8 @@ def validate(row: dict) -> list[str]:
         reasons.append("no lane_updated_at")
     if row.get("video_format") is not None and row.get("video_format") not in FORMATS:
         reasons.append(f"video_format is neither null nor one of {', '.join(FORMATS)}")
+    if row.get("scored_high") not in (None, True, False):
+        reasons.append("scored_high is neither null nor true or false")
     texts = [row.get("title"), row.get("summary"), row.get("body"),
              *(row.get("key_takeaways") or []), *(row.get("tags") or [])]
     if any(isinstance(t, str) and _MARKUP.search(t) for t in texts):
@@ -281,15 +316,15 @@ def withdraw(conn, article_id: int, note: str) -> str:
 #: The fields of a card, in the order the card queries below select them.
 CARD_KEYS = ("article_id", "yt_video_id", "title", "summary", "tags", "categories", "topics",
              "channel_name", "yt_channel_id", "thumbnail_url", "video_published_at",
-             "first_published_at", "video_format")
+             "first_published_at", "video_format", "scored_high")
 _CARDS_SQL = (
     "SELECT article_id, yt_video_id, title, summary, tags, categories, topics, "
     "channel_name, yt_channel_id, thumbnail_url, video_published_at, first_published_at, "
-    "video_format FROM yt_video_article WHERE withdrawn_at IS NULL")
+    "video_format, scored_high FROM yt_video_article WHERE withdrawn_at IS NULL")
 _ONE_SQL = (
     "SELECT article_id, yt_video_id, title, summary, tags, categories, topics, "
     "channel_name, yt_channel_id, thumbnail_url, video_published_at, first_published_at, "
-    "video_format, key_takeaways, body, withdrawn_at FROM yt_video_article "
+    "video_format, scored_high, key_takeaways, body, withdrawn_at FROM yt_video_article "
     "WHERE article_id = %s")
 
 

@@ -148,6 +148,16 @@ def test_a_credit_comes_from_the_url_alone():
     assert g.credit_of("github", "https://github.com/o/r/issues/7")["what"] == "Issue #7"
 
 
+def test_an_official_source_names_its_repo_on_github_and_its_site_elsewhere():
+    repo = g.credit_of("official", "https://github.com/anthropics/claude-cookbooks/blob/main/x.ipynb")
+    assert repo["platform"] == "Official source"
+    assert (repo["who"], repo["what"]) == ("anthropics/claude-cookbooks", "X.ipynb")
+    docs = g.credit_of("official", "https://code.claude.com/docs/en/costs")
+    assert docs["platform"] == "Official source"
+    assert (docs["who"], docs["what"]) == ("code.claude.com", "Costs")
+    assert g.credit_of("official", "https://www.example.com/")["who"] == "example.com"
+
+
 def test_an_unknown_platform_is_refused_not_guessed():
     with pytest.raises(g.BuildError):
         g.platform_name("somewhere-new")

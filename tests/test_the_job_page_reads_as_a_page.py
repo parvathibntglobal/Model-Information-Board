@@ -116,7 +116,7 @@ class TestThePageKeepsTheThreeKindsApart:
         for clause in ("Three groups", "more consistently say it worked come",
                        "counts for less than the same record on many",
                        "No score is shown: each row shows its counts.",
-                       "single positive report, however many problem reports it also has",
+                       "single working report, however many problem reports it also has",
                        "extractor’s reading of each quote", "counted under each", "floors (≥)"):
             assert clause in " ".join(aside.split()), clause
 

@@ -11,19 +11,19 @@
 
 /* ------------------------------------------------------------------ 1 · editorial type scale */
 /* page titles: tighter, larger editorial display (page variants keep their own sizes) */
-.tpl-mx__title { font-size: clamp(2.5rem, 5.6vw, 4.8rem); line-height: .95; letter-spacing: -.045em; }
-.mib-masthead__title { font-size: clamp(2.6rem, 5.6vw, 4.6rem); line-height: .95; letter-spacing: -.045em; }
-.tpl-mx__lead, .mib-masthead__lead { font-size: clamp(1.06rem, 1rem + .36vw, 1.28rem); }
+.tpl-mx__title { font-size: var(--role-title); line-height: var(--role-title-lh); letter-spacing: -.03em; }
+.mib-masthead__title { font-size: var(--role-title); line-height: var(--role-title-lh); letter-spacing: -.03em; }
+.tpl-mx__lead, .mib-masthead__lead { font-size: var(--role-intro); }
 /* section headings */
-.tpl-h2 { font-size: clamp(1.9rem, 3.7vw, 3.1rem); line-height: .98; letter-spacing: -.04em; max-width: 22ch; }
+.tpl-h2 { font-size: var(--role-section); line-height: var(--role-section-lh); letter-spacing: -.02em; max-width: 22ch; }
 .tpl-sec .tpl-h2 { max-width: 24ch; }
 .tpl-dek { font-size: clamp(1rem, .96rem + .24vw, 1.14rem); }
 /* figures as display numerals */
-.mib-databox__value { font-size: clamp(1.9rem, 2.6vw, 2.5rem); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.mib-databox__value { font-size: var(--role-number); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------------------ 2 · masthead: the paper scene as a stage */
 .tpl-mx__inner { grid-template-columns: minmax(0, 1fr) minmax(240px, 330px); }
-.tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: rotate(-1.2deg); transform-origin: 50% 60%; }
+.tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: none; }
 .tpl-mx__margin > .mib-plate .mib-plate__frame, .mib-masthead__margin > .mib-plate .mib-plate__frame { filter: drop-shadow(0 10px 16px rgba(34, 30, 23, .16)); }
 [data-theme="dark"] .tpl-mx__margin > .mib-plate .mib-plate__frame, [data-theme="dark"] .mib-masthead__margin > .mib-plate .mib-plate__frame { filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .4)); }
 
@@ -31,15 +31,15 @@
 main .mib-search:not(.mib-search--drawer) {
   height: 50px; padding: 0 6px 0 14px; gap: 10px;
   background: var(--bg-sheet); border: 1.5px solid var(--text-primary); border-radius: 9px;
-  box-shadow: 3px 4px 0 -1px var(--line-strong);
+  box-shadow: var(--shadow-1);   /* hard offset shadow removed 2026-12-23 (slop audit) */
   transition: transform 200ms var(--v2-ease), box-shadow 200ms var(--v2-ease), border-color 160ms;
 }
 main .mib-search:not(.mib-search--drawer):hover { background: var(--bg-sheet); border-color: var(--text-primary); }
 main .mib-search:not(.mib-search--drawer):focus-within, main .mib-search.is-focus:not(.mib-search--drawer) {
-  transform: translate(-1px, -1px); border-color: var(--action);
-  box-shadow: 5px 6px 0 -1px var(--action-tint), 0 0 0 3px var(--action-tint);
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px var(--action-tint);
 }
-main .mib-search--sm:not(.mib-search--drawer) { height: 40px; border-radius: 8px; box-shadow: 2px 3px 0 -1px var(--line-strong); }
+main .mib-search--sm:not(.mib-search--drawer) { height: 40px; border-radius: 8px; box-shadow: var(--shadow-1); }
 main .mib-search--lg:not(.mib-search--drawer) { height: 62px; }
 main .mib-search__input::placeholder { font-style: normal; }
 
@@ -74,12 +74,16 @@ main .mib-link:hover .mib-link__arrow { transform: translateX(3px); }
    the tool itself stays a paper sheet, like product UI placed in a Kite scene. */
 .v2-panel {
   --_band: var(--p-green-700);
-  margin: clamp(64px, 7vw, 100px) calc(50% - 50vw) 0 !important;
-  padding: clamp(52px, 6vw, 88px) max(var(--gutter), calc((100vw - var(--container-wide)) / 2 + var(--gutter))) !important;
+  margin: var(--role-section-gap) calc(50% - 50vw) 0 !important;
+  /* The inline padding undoes the margin exactly, so the band's content starts
+     at the page's own content edge. It was computed from 100vw, which counts
+     the scrollbar, and put band content about 7px left of the page (slop audit,
+     2026-12-23). Same in home.css and home-v2.css. */
+  padding: clamp(52px, 6vw, 88px) calc(50vw - 50%) !important;
   color: var(--p-paper-100);
 }
 [data-theme="dark"] .v2-panel { --_band: #17382A; }
-.v2-panel + .tpl-sec, .v2-panel + * { margin-top: clamp(72px, 8vw, 110px); }
+.v2-panel + .tpl-sec, .v2-panel + * { margin-top: var(--role-section-gap); }
 .v2-panel .tpl-sec__head .tpl-h2 { color: var(--p-paper-100); }
 .v2-panel .tpl-sec__head .tpl-dek, .v2-panel .tpl-sec__head .mib-eyebrow { color: rgba(250, 243, 231, .8); }
 .v2-panel .tpl-sec__head .mib-eyebrow__num { color: var(--p-mustard-400); }
@@ -97,10 +101,10 @@ body:has(.v2-panel) { overflow-x: clip; }
 /* ------------------------------------------------------------------ responsive */
 @media (max-width: 860px) {
   .tpl-mx__inner { grid-template-columns: minmax(0, 1fr); }
-  .tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: rotate(-.8deg); }
+  .tpl-mx__margin > .mib-plate, .mib-masthead__margin > .mib-plate { transform: none; }
 }
 @media (max-width: 640px) {
-  .tpl-mx__title, .mib-masthead__title { font-size: clamp(2rem, 9vw, 2.6rem); overflow-wrap: break-word; }
+  .tpl-mx__title, .mib-masthead__title { overflow-wrap: break-word; }
   .tpl-h2 { max-width: none; }
   main .mib-search:not(.mib-search--drawer) { height: 46px; }
   .v2-panel > :not(.tpl-sec__head) { padding: 16px; }

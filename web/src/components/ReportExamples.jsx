@@ -21,7 +21,7 @@ import { fmtDayUtc } from '../dates'
 function CountCard({ ex }) {
   const s = ex.split
   const max = Math.max(1, s.positive, s.negative, s.neutral)
-  const bars = [['pos', 'positive', s.positive], ['neg', 'negative', s.negative], ['neu', 'neutral', s.neutral]]
+  const bars = [['pos', 'working', s.positive], ['neg', 'problems', s.negative], ['neu', 'neutral', s.neutral]]
   return (
     <div className="hc" data-verdict={ex.v.c}>
       <div className="hc-text">
@@ -30,7 +30,7 @@ function CountCard({ ex }) {
         <span className="hc-ph">{ex.v.t}</span>
         <span className="hc-n">{ex.people} people · {ex.reports} reports</span>
       </div>
-      <div className="hc-chart" role="img" aria-label={`${s.positive} positive, ${s.negative} negative, ${s.neutral} neutral reports`}>
+      <div className="hc-chart" role="img" aria-label={`${s.positive} working, ${s.negative} problems, ${s.neutral} neutral reports`}>
         {bars.map(([c, word, v]) => (
           <span key={c} className={`hc-col hc-${v ? c : 'zero'}`}>
             <span className="hc-v">{v}</span>

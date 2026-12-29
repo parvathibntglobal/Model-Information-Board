@@ -13,10 +13,10 @@
  */
 import { useEffect } from 'react'
 
-// home-v2.js's list, plus this page's own sections.
+// home-v2.js's list, plus this page's own sections. The headline, the
+// headings ([data-hv2-rise]) and the plates ([data-hv2-wipe]) left the list
+// 2026-12-23 (slop audit, phase 3): they no longer wipe in on scroll.
 const TARGETS = [
-  '.tpl-mx--home .tpl-mx__title',
-  '[data-hv2-rise]', '[data-hv2-wipe]',
   '.tpl-home__figs', '.hv2-cat .tpl-vs', '.hv2-blog .tpl-essay', '.hv2-close', '.hv2-bench',
 ].join(', ')
 
@@ -65,8 +65,7 @@ export function useHomeMotion(root) {
       root.querySelectorAll(TARGETS).forEach((t) => {
         if (seen.has(t)) return
         seen.add(t)
-        // a clipped element reports no intersection of its own: watch its parent
-        const watch = t.hasAttribute('data-hv2-rise') || t.hasAttribute('data-hv2-wipe') ? t.parentElement : t
+        const watch = t
         ;(watch.__hv2 = watch.__hv2 || []).push(t)
         io.observe(watch)
       })

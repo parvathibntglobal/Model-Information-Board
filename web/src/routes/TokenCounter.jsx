@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { listRegistry, fetchAll, fmtPrice, BoardUnreadable } from '../api'
 import { Notice, Unreadable } from '../components/ui'
+import KitePulseRoute from '../components/KitePulseRoute'
 import { IconAlert } from '../components/Icons'
 import { countLines, countWords, priceRows } from '../tokens/cost'
 import { Cost, Fit } from '../tokens/cells'
@@ -163,7 +164,7 @@ export default function TokenCounter() {
           </Notice>
         )}
 
-        <section className="tpl-sec v2-panel mib-tearband mib-tearband--both" aria-labelledby="h-t-1">
+        <section className="tpl-sec v2-panel mib-tearband" aria-labelledby="h-t-1">
           <div className="tpl-sec__head">
             <header className="tpl-chapter__head">
               <Eyebrow num={1} label="Count" />
@@ -298,7 +299,7 @@ export default function TokenCounter() {
 
               <figure className="tpl-fig tpl-tokfig">
                   <div className="tpl-tokfig__head">
-                    <p className="tpl-figlabel"><b>Table 1</b>{mode === 'text' ? 'What this text costs on each model' : 'What the workload costs on each model'}</p>
+                    <p className="tpl-figlabel">{mode === 'text' ? 'What this text costs on each model' : 'What the workload costs on each model'}</p>
                     <fieldset className="mib-orderby">
                       <legend className="mib-orderby__label">Ordered by</legend>
                       <Segmented name="tko-t" value={sort} onChange={setSort} legend="Ordered by"
@@ -374,7 +375,6 @@ export default function TokenCounter() {
                     {' '}Tokens counted with {ENCODING}; a row marked ≈ is an estimate.
                   </figcaption>
                 </figure>
-
               {mode === 'text' && visible.length > FIRST_ROWS && (
                 <div className="mib-showmore">
                   <span className="mib-showmore__status" aria-live="polite">Showing {fmtInt(shown.length)} of {fmtInt(visible.length)} models</span>
@@ -404,6 +404,15 @@ export default function TokenCounter() {
                   </div>
                 </details>
               )}
+
+              {/* AFTER THE WHOLE RESULT (writing handover, 2026-12-22, 6I;
+                  Parvathi, #830 review): below the table, its pager and the
+                  unpriced list, so it never reads as part of them. Kite Pulse
+                  estimates cost per tool, by person, project and model
+                  (overview §2), so the line says "estimates", as it does. */}
+              <KitePulseRoute>
+                {mode === 'text' ? 'This prices one prompt.' : 'This prices one workload.'} Kite Pulse estimates what AI coding costs across your team.
+              </KitePulseRoute>
             </>
           )}
         </section>

@@ -20,6 +20,7 @@ import SchedulerTabs from '../components/SchedulerTabs'
 import { AiBenchmarksPanel, AiUpdatesPanel } from '../components/PublicSectionPanels'
 import IndustryAiAdminPanel from '../components/IndustryAiAdminPanel'
 import IndustryBlogsAdmin from '../components/IndustryBlogsAdmin'
+import AccountDiscoveryPanel from '../components/AccountDiscoveryPanel'
 import BlogsPanel from '../components/BlogsPanel'
 import QuizPanel from '../components/QuizPanel'
 import FeedSummaryPanel from '../components/FeedSummaryPanel'
@@ -34,6 +35,7 @@ import ReaderPanel from '../ytlane/ReaderPanel'
 import { laneConfigured } from '../ytlane/api'
 import { FEED_TABS, LaneBrowser } from '../ytlane/LaneAdmin'
 import BrowserTodo from '../ytlane/Todo'
+import FeedPicks from '../ytlane/FeedPicks'
 import PlatformPage from '../ytlane/Platform'
 import { IconAlert, IconArrow, IconClock, IconFilter, IconGauge, IconGrid, IconHeart, IconLayers, IconSearch } from '../components/Icons'
 import { useHead } from '../seo/head'
@@ -341,6 +343,14 @@ const SECTIONS = [
     blurb: 'The AI Watch pipeline’s data: its switch, runs and requests against its caps, posts waiting',
     render: () => <IndustryAiAdminPanel />,
   },
+  // ACCOUNT DISCOVERY (PROPOSED, 2026-12-10, feat/iai-account-discovery): keyword
+  // searches find genuine accounts with real posts; a person verifies each (2026-12-11).
+  {
+    id: 'account-discovery',
+    title: 'Account discovery',
+    blurb: 'Discovery runs, their logs and what was set aside by step and reason; the accounts are verified on Discovered accounts (proposed)',
+    render: () => <AccountDiscoveryPanel />,
+  },
   {
     id: 'blogs',
     title: 'Blogs',
@@ -490,6 +500,15 @@ const YT_SECTIONS = [
     title: 'To do',
     blurb: 'Every item that waits on a person, the platforms taking turns: read it, decide it',
     render: () => <BrowserTodo />,
+  },
+  {
+    // THE LATEST DISCUSSIONS (2026-12-21, PROPOSED, feat/public-discussions):
+    // pick the feeds' posts that go on /ai-discussions, strike or withdraw them.
+    id: 'bs-feed-picks',
+    group: 'Waiting on you',
+    title: 'Feed picks',
+    blurb: 'Pick up to the day\'s limit of the feeds\' selected posts for What\'s being discussed',
+    render: () => <FeedPicks />,
   },
   {
     id: 'yt-dashboard',

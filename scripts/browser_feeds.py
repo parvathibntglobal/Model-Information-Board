@@ -328,6 +328,63 @@ def _nightly_checker():
     )
 
 
+#: Exit codes for `run` and `capture`, read by scripts/browser_feeds_scheduled.cmd
+#: and so by Task Scheduler's "Last Run Result" (2026-12-23). Until then both
+#: commands exited 0 whatever the session did: on 2026-12-23 four sessions that
+#: ended `error` (the machine had no internet) and two later slots the guard
+#: refused (the platforms were halted) all showed 0x0, the same as a good run.
+EXIT_OK = 0  # the session ran and ended `ok`, or the guard said only "not now"
+EXIT_FAILED = 1  # the session ran and ended anything else (error, challenge, no posts, ...)
+EXIT_REFUSED = 2  # no session, and none until a person acts: halted, paused, switched
+#                   off, a setting missing, or the platform has no parser
+
+
+#: The one outcome that is a success, per command: a `run` ends `ok`, a
+#: `capture` ends `captured` (collect/browser_feeds/session.py). Read per
+#: command, since `captured` from a run or `ok` from a capture is neither's.
+SUCCESS_OUTCOME = {"run": "ok", "capture": "captured"}
+
+
+def session_exit_code(record: dict | None, *, command: str) -> int:
+    """The exit code for one `run` or `capture`. No record is a refusal, never a
+    pass; a record with no `outcome` is a failure, never a pass (rule 12)."""
+    if command not in SUCCESS_OUTCOME:
+        raise ValueError(f"session_exit_code: unknown command {command!r}")
+    if record is None:
+        return EXIT_REFUSED
+    return EXIT_OK if record.get("outcome") == SUCCESS_OUTCOME[command] else EXIT_FAILED
+
+
+def refusal_exit_code(cfg, plat, root: Path, now: datetime, *, command: str) -> int:
+    """The exit code when `run` or `capture` gave no record, read from the guard
+    at the same `now` the session was refused at.
+
+    0 only when EVERY reason is a wait (`guard.waits`: quiet hours, the day's
+    sessions run, the minimum gap), which lifts by itself; a nightly 0x2 for
+    those would teach whoever reads Task Scheduler to ignore 0x2 (#841 review,
+    point 1). Anything else is 2: `run` on a capture-only platform (no parser;
+    `capture` is what such a platform is for), a reason that waits on a person,
+    and NO readable reason at all - an unexplained refusal is not a pass
+    (rule 12)."""
+    if command not in SUCCESS_OUTCOME:
+        raise ValueError(f"refusal_exit_code: unknown command {command!r}")
+    if command == "run" and plat.capture_only:
+        return EXIT_REFUSED
+    st = load_state(plat.key, root)
+    reasons = guard.refusals(cfg, plat, st, now)
+    if reasons and set(reasons) <= set(guard.waits(plat, st, now)):
+        return EXIT_OK
+    return EXIT_REFUSED
+
+
+def session_or_refusal_code(record: dict | None, cfg, plat, root: Path, now: datetime, *,
+                            command: str) -> int:
+    """`session_exit_code` for a record, `refusal_exit_code` for none."""
+    if record is None:
+        return refusal_exit_code(cfg, plat, root, now, command=command)
+    return session_exit_code(record, command=command)
+
+
 def search_after_run(cfg, root: Path, key: str) -> None:
     """`account_search.after_each_run`: search after a run of a searched platform.
     A failure is reported and never fails the run."""
@@ -766,6 +823,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--draft", type=Path, required=True)
     args = ap.parse_args(argv)
 
+    code = 0  # `run` and `capture` set their own (session_exit_code)
     try:
         cfg = feeds_config.load()
         root = data_dir()
@@ -775,7 +833,11 @@ def main(argv: list[str] | None = None) -> int:
             session.login(cfg, _platform(cfg, args.platform), root)
         elif args.cmd == "run":
             try:
-                session.run(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+                plat, now = _platform(cfg, args.platform), datetime.now().astimezone()
+                code = session_or_refusal_code(
+                    session.run(cfg, plat, root, feed_name=args.feed, now=now),
+                    cfg, plat, root, now, command="run",
+                )
                 search_after_run(cfg, root, args.platform)
             finally:  # a run that asked Jev and then failed still spent
                 cmd_spend(root)
@@ -783,7 +845,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "spend":
             cmd_spend(root)
         elif args.cmd == "capture":
-            session.capture(cfg, _platform(cfg, args.platform), root, feed_name=args.feed)
+            plat, now = _platform(cfg, args.platform), datetime.now().astimezone()
+            code = session_or_refusal_code(
+                session.capture(cfg, plat, root, feed_name=args.feed, now=now),
+                cfg, plat, root, now, command="capture",
+            )
         elif args.cmd == "resume":
             cmd_resume(cfg, root, args.platform, args.note, args.after_halt)
         elif args.cmd == "reparse":
@@ -877,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
     except (StateError, selection.LaneInputsMissing) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2
-    return 0
+    return code
 
 
 if __name__ == "__main__":

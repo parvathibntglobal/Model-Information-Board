@@ -53,11 +53,24 @@ as every database script here does (tests/test_every_write_path_takes_the_gate.p
 so ENVIRONMENT=development pointed at a database that is not this machine is
 refused. The copy after a run reports that refusal and the run carries on: a
 machine whose runs should copy needs a non-development ENVIRONMENT in the
-environment those runs start with, as the article sync does.
+environment those runs start with, or in this repository's .env, which main()
+reads first (never over the environment) so a hand run sees what a run does.
 
 A SECTION THAT CANNOT BE READ IS NOT COPIED, and the board keeps its last copy,
 whose time the page shows (rule 4). The browser and feed sections need
 BROWSER_FEEDS_DIR; without it they are skipped and named.
+
+THE LATEST DISCUSSIONS PAGE (PROPOSED 2026-12-21, anooj, feat/public-discussions):
+after the copy, the feeds' sessions and their candidates for /ai-discussions are
+written to `feed_discussion_session` and `feed_discussion`
+(collect/browser_feeds/discussions.py builds them, fetching each Substack,
+GitHub and daily.dev post's official source; judge/feed_discussions.py writes
+them and never overwrites a post a person decided on). A board without the
+tables yet (migration 20261221T1600) is named, and the copy is unaffected.
+daily.dev (PROPOSED 2026-12-21, feat/discussions-dailydev) needs
+DAILYDEV_API_TOKEN in this machine's environment and migration 20261221T1900
+on the board; each post is asked once, its answer kept in
+<BROWSER_FEEDS_DIR>/state/dailydev-api.json.
 """
 
 from __future__ import annotations
@@ -415,6 +428,28 @@ def feed_accounts(root: pathlib.Path) -> dict:
             for p in copy.FEED_PLATFORMS}
 
 
+#: The .env a feed run has already read when it starts this script
+#: (collect.config.settings, from scripts/browser_feeds.py).
+REPO_ENV = ROOT / ".env"
+
+
+def _load_repo_env() -> None:
+    """This repository's .env into the environment, never over a value already
+    there: what a feed run has done before it starts this script. The write
+    guard reads ENVIRONMENT from the environment, so without this a hand run saw
+    "development" on a machine whose .env says otherwise and was refused, where
+    the same copy started by a run was not (2026-12-22). An ENVIRONMENT set in
+    the shell still wins. It changes no database this script reads: _lane_env
+    sets the lane's keys from the lane's .env over whatever is here, and
+    _board_dsn reads this same .env. Absent python-dotenv is not an error, as in
+    collect.config: the environment is then the only source."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv(REPO_ENV, override=False)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -424,6 +459,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--clear-old-text", action="store_true",
                     help="only blank old feed-post text in the board's stored copy (nightly)")
     args = ap.parse_args(argv)
+    _load_repo_env()
     try:
         if args.clear_old_text:
             return _clear_old_text()
@@ -459,6 +495,26 @@ def _clear_old_text() -> int:
             return 0
     print(f"lane admin copy: old text cleared from {n} stored post(s) "
           f"(past {copy.retention_days()} days)")
+    from judge import feed_discussions
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            m = feed_discussions.clear_old_text(conn, days=copy.retention_days())
+        except psycopg.errors.UndefinedTable:
+            print("discussions: no feed_discussion table on this database; nothing to clear")
+            return 0
+    print(f"discussions: old reason and excerpt cleared from {m} candidate(s)")
+    # daily.dev's terms forbid a standing copy of its API's data: blank it once
+    # a row is past the page's window (#823 review).
+    cfg = feed_discussions.load()
+    with psycopg.connect(board, connect_timeout=15) as conn:
+        try:
+            d = feed_discussions.clear_dailydev_copy(conn, days=cfg.window_days)
+        except psycopg.errors.UndefinedColumn:
+            print("discussions: migration 20261221T1900 has not run on this database; "
+                  "no daily.dev row can exist yet, so nothing to blank")
+            return 0
+    print(f"discussions: daily.dev's title, source and links blanked on {d} row(s) "
+          f"(past the page's {cfg.window_days} days)")
     return 0
 
 
@@ -507,6 +563,7 @@ def _copy(write: bool) -> int:
                 # migration 20261215T1700 runs there): not copied, and named
                 sections.pop(name)
                 skipped[name] = "the board's lane_admin_copy does not take this section yet"
+        picks = _discussions(conn, read_at)
         if not write:
             conn.rollback()
     for name, payload in sections.items():
@@ -514,6 +571,7 @@ def _copy(write: bool) -> int:
         print(f"{name:11} {size:>9,} bytes  {_what(name, payload)}")
     for name, why in skipped.items():
         print(f"{name:11} NOT COPIED: {why}; the board keeps its last copy")
+    print(f"discussions {picks}")
     print("written" if write else "dry run: nothing written (add --write)")
     return 0
 
@@ -558,6 +616,62 @@ def _item_decisions(board: str, write: bool) -> tuple[list[dict], list[dict]]:
             conn.rollback()
             print("decision    none: no lane_decision table on the board yet")
             return [], []
+
+
+def discussions(conn, root: pathlib.Path, *, now: datetime, sources) -> dict:
+    """Write the feeds' sessions and the page's candidates; the counts written.
+    One transaction (a savepoint inside the copy's): all of it, or none."""
+    from collect.browser_feeds import discussions as feed_discussions
+    from collect.browser_feeds import review
+    from judge import feed_discussions as fd
+
+    cfg = fd.load()
+    if sources is not None:
+        # daily.dev's free plan is 200 requests a month: the contract's daily
+        # budget, and the record of each answer, in the feeds' folder, kept no
+        # longer than the page's window (its terms: no standing copy).
+        sources.dailydev_budget(cfg.dailydev_requests_per_day,
+                                feed_discussions.dailydev_store(root), cfg.window_days)
+    sessions, rows = feed_discussions.build(root, cfg.platforms, max_age_days=cfg.max_age_days,
+                                            now=now, sources=sources,
+                                            records_of=review.records)
+    with conn.transaction():
+        fd.write_sessions(conn, sessions)
+        got = fd.write_candidates(conn, rows)
+    no_source: dict[str, int] = {}
+    for r in rows:
+        if r["state"] == "no_official_source":
+            no_source[r["platform"]] = no_source.get(r["platform"], 0) + 1
+    return {"sessions": len(sessions), "candidates": len(rows), **got,
+            "no_official_source": no_source}
+
+
+def _discussions(conn, now: datetime) -> str:
+    """The discussions step of a copy, as one line: what was written, or why not.
+    Never fails the copy (a board without the tables, no feeds folder)."""
+    import psycopg
+
+    from collect.adapters.blog.robots import RobotsGate
+    from collect.browser_feeds import discussions as feed_discussions
+    from collect.http import build_client
+
+    raw = os.getenv("BROWSER_FEEDS_DIR", "").strip()
+    if not raw:
+        return "NOT WRITTEN: BROWSER_FEEDS_DIR is not set"
+    try:
+        with build_client(timeout=20.0) as client:
+            gate = RobotsGate(client, user_agent=client.headers["User-Agent"])
+            sources = feed_discussions.Sources(
+                client, gate, github_token=feed_discussions.github_token(),
+                dailydev_token=feed_discussions.dailydev_token())
+            with conn.transaction():
+                got = discussions(conn, pathlib.Path(raw), now=now, sources=sources)
+    except psycopg.errors.UndefinedTable:
+        return ("NOT WRITTEN: the board has no feed_discussion table yet "
+                "(migration 20261221T1600 has not run there)")
+    except ValueError as exc:  # judge.feed_discussions.NotConfigured: said, never guessed
+        return f"NOT WRITTEN: {exc}"
+    return ", ".join(f"{k} {v}" for k, v in got.items())
 
 
 def _what(name: str, p: dict) -> str:

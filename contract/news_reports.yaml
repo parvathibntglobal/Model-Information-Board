@@ -131,6 +131,16 @@ photos:
 #                     name in the pack, is refused before a call: a picture
 #                     shows a scene, never a company, product or person
 #   max_bytes         a returned picture larger than this is refused
+#   store_format      what is KEPT in news_report_picture: `webp` re-encodes
+#                     the returned picture before it is stored and before its
+#                     id (sha256 of the stored bytes) is taken; `as_returned`
+#                     keeps the model's bytes. WebP since 2026-12-21: FLUX 3
+#                     Image returns PNG of about 1.5 MB, and 118 of them were
+#                     177 MB of the shared database (2026-12-03 to 12-21);
+#                     the same 120 pictures as WebP were 20.5 MB
+#                     (docs/proposals/raw-store-size.md, section 2)
+#   store_quality     WebP quality, 1-100; 90 kept the pictures sharp by eye
+#                     at 146-315 kB each (3 measured, 1360x768, 2026-12-21)
 # ============================================================================
 picture:
   enabled: true
@@ -142,6 +152,8 @@ picture:
   aspect_ratio: "16:9"
   prompt_max_chars: 600
   max_bytes: 6000000
+  store_format: webp
+  store_quality: 90
   style: >-
     Realistic documentary photograph, natural light, shallow depth of field.
     No text, letters, numbers, logos, brand marks or readable screens. No

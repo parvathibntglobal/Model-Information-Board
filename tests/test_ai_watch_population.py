@@ -41,6 +41,9 @@ WHOLE_TABLE = {
     "scripts/audit_columns.py": "the column audit finds each column's readers",
     # Looks a post up by its own link, to embed a Reddit post a story already cites.
     "judge/industry_blogs.py": "looks up a cited Reddit post by its link",
+    # Account discovery reads the KEYWORD posts on purpose: keywords find accounts only,
+    # never AI Watch posts (it excludes `watch:` query keys).
+    "scripts/run_account_discovery.py": "--archive: kept keyword posts stand in for searches",
 }
 #: Files that use WATCH_ARM and also look single posts up by id or link.
 ALSO_READS_BY_ID = {

@@ -631,8 +631,13 @@ def _run_job(job: str) -> Dict[str, Any]:
             # collector = KeywordMonitoringCollector()
             # collector.collect()
             # New RapidAPI-based keyword search flow:
-            from src.services.rapidapi_search_client import run_keywords_via_rapidapi  # type: ignore
-            run_keywords_via_rapidapi()
+            # PORT FIX (ours, 2026-12-23): answer from the run's own result, as
+            # src/internal_api.py does; it was thrown away here too.
+            from src.services.rapidapi_search_client import (  # type: ignore
+                keywords_job_result,
+                run_keywords_via_rapidapi,
+            )
+            return keywords_job_result(run_keywords_via_rapidapi(), started_at)
         elif job == "google_serp":
             # Google SERP scraper for YouTube results (site:youtube.com <keyword> -shorts -reel)
             # This job writes JSONL results and logs. It also records an ingestion run (source=KEYWORDS)

@@ -10,7 +10,7 @@ Two checks, both run where a section ingests a piece:
 
 * `piece_problems` - one piece's shape. A piece that names Kite Pulse anywhere
   is a Kite Pulse piece, and it must name it ONLY in its closing section, under
-  a heading that names it, link the product's address, keep that section within
+  a heading that names it, keep that section within
   `piece.closing_max_share` of its words, and carry no figure there that the
   product overview does not. A piece that never names Kite Pulse has nothing to
   check.
@@ -28,7 +28,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import yaml
 
@@ -90,13 +89,14 @@ def parse_rules(raw: Any) -> dict[str, Any]:
         return d[key]
 
     product = need(raw, "product", "")
-    name, url, overview, areas, areas_section = (
+    name, home, overview, areas, areas_section = (
         need(product, k, "product.")
-        for k in ("name", "url", "overview", "areas", "areas_section")
+        for k in ("name", "home", "overview", "areas", "areas_section")
     )
-    host = urlparse(str(url)).hostname or ""
-    if not (isinstance(url, str) and url.startswith("https://") and "." in host):
-        raise MixConfigError(f"product.url must be an https address, not {url!r}")
+    # A path on this site, never an address elsewhere: the product has no public
+    # site (contract, 2026-12-22), so an address here is the old mistake back.
+    if not (isinstance(home, str) and home.startswith("/") and not home.startswith("//")):
+        raise MixConfigError(f"product.home must be a path on this site, not {home!r}")
     share = need(need(raw, "piece", ""), "closing_max_share", "piece.")
     if not (isinstance(share, (int, float)) and not isinstance(share, bool) and 0 < share < 1):
         raise MixConfigError(f"piece.closing_max_share must be between 0 and 1, not {share!r}")
@@ -114,8 +114,7 @@ def parse_rules(raw: Any) -> dict[str, Any]:
         raise MixConfigError(f"sections must be a list from {sorted(_RECENT)}, not {sections!r}")
     return {
         "name": str(name),
-        "url": url,
-        "domain": host.removeprefix("www."),
+        "home": home,
         "overview": str(overview),
         "areas": str(areas),
         "areas_section": str(areas_section),
@@ -193,8 +192,6 @@ def piece_problems(
             f"{name} is named only in the closing section, after the problem is told; "
             f"it is also named in: {where}"
         )
-    if r["domain"] not in closing.text.lower():
-        problems.append(f"the closing section gives the product's address, {r['domain']}")
     total = sum(_words(p.heading) + _words(p.text) for p in parts)
     own = _words(closing.heading) + _words(closing.text)
     if total and own / total > r["closing_max_share"]:
@@ -308,7 +305,7 @@ def skips(conn, section: str, limit: int) -> list[tuple]:
 def brief(section: str, which: str) -> str:
     """The instruction a writing pack carries for its next piece."""
     r = rules()
-    name, domain = r["name"], r["domain"]
+    name = r["name"]
     head = (
         f"{name.upper()} SLOT ({section}; contract/kite_pulse_mix.yaml): {r['min']}-{r['max']} "
         f"of every {r['size']} pieces here are {name} pieces. This one "
@@ -324,8 +321,9 @@ def brief(section: str, which: str) -> str:
         f"{r['areas']}, section \"{r['areas_section']}\"). It may open on a general subject, a "
         f"solution or a "
         f"result. It ENDS with one section whose heading names {name}, at most "
-        f"{r['closing_max_share']:.0%} of its words, saying how {name} handles that area and "
-        f"giving {domain}. That section is the only place {name} is named. Its product facts "
+        f"{r['closing_max_share']:.0%} of its words, saying how {name} handles that area. It "
+        f"gives no web address: {name} has no public site. That section is the only place "
+        f"{name} is named. Its product facts "
         f"come only from {r['overview']}: every figure in it must appear there. {name} is a "
         f"platform-management system that monitors a team's AI coding platform accounts; "
         f"never call it a coding tool."

@@ -20,7 +20,8 @@ const LINKS = [
     // 2026-12-01 (PROPOSED): stories about AI in one industry each.
     { to: '/blogs/ai-in-industries', label: 'AI in industries' },
     // 2026-12-14 (PROPOSED): long-form YouTube talks, written up (ytlane/VideosHub.jsx).
-    { to: '/blogs/videos', label: 'Videos' },
+    // 2026-12-23 (PROPOSED): renamed "Watched and discussed", as the home section.
+    { to: '/blogs/videos', label: 'Watched and discussed' },
     { to: '/glossary', label: 'AI glossary' },
   ] },
   // NEWS, A HOVER MENU (2026-11-29, anooj, feat/data-representation): the
@@ -47,7 +48,7 @@ const LINKS = [
       { to: '/ai-assistants', label: 'AI assistants', title: 'Assistants that work for you, with you, or code with you' },
       // THE EVIDENCE FEED (2026-10-21, PROPOSED): the reports behind a count, each
       // in our own words with its source. Every count on these pages links in too.
-      { to: '/evidence', label: 'Evidence feed', title: 'The reports behind every count' },
+      { to: '/evidence', label: 'Evidence feed', title: 'Engineer reports' },
       { to: '/ai-news-headlines', label: 'Model updates', title: 'Launches, price moves and retirements' },
     ],
     tools: [
@@ -66,6 +67,9 @@ const LINKS = [
     // COMMUNITY TRENDS (2026-12-01, PROPOSED): what the AI communities we
     // watch are naming, by day (routes/CommunityTrends.jsx).
     { to: '/ai-community', label: 'Trending in AI communities' },
+    // WHAT'S BEING DISCUSSED (2026-12-21; launched 2026-12-22, PROPOSED): posts a
+    // person picked from what the platforms' feeds surfaced (routes/FeedDiscussions.jsx).
+    { to: '/ai-discussions', label: 'What\'s being discussed' },
     { to: '/#faq', label: 'FAQ', anchor: true },
     // In the menu as well as the footer, so it is one hover away on every page.
     { to: '/methodology', label: 'How we count reports' },
@@ -87,6 +91,8 @@ const LINKS = [
 const SIGNED_IN_TEAM = [
   { to: '/admin', label: 'Admin', nofollow: true },
   { to: '/seo-keywords', label: 'SEO keywords', nofollow: true },
+  // Account discovery's approval list (PROPOSED, Parvathi 2026-12-11).
+  { to: '/discovered-accounts', label: 'Discovered accounts', nofollow: true },
 ]
 const SIGNED_IN_GROUPS = [
   { head: 'Data', items: [
@@ -98,7 +104,7 @@ const SIGNED_IN_GROUPS = [
   // A line under each, so a reader knows which to open (#585 review).
   { head: 'Feeds', items: [
     { to: '/news', label: 'News', desc: 'Each source’s last read and errors', nofollow: true },
-    { to: '/updates', label: 'Updates', desc: 'Our registry, prices and benchmarks', nofollow: true },
+    { to: '/updates', label: 'Updates', desc: 'Our model list, prices and benchmarks', nofollow: true },
     { to: '/ai-watch', label: 'AI Watch', desc: 'What the people we watch say', nofollow: true },
   ] },
 ]

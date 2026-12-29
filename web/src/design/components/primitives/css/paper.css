@@ -32,28 +32,21 @@
 .mib-plate__art { position: relative; overflow: hidden; aspect-ratio: var(--_ratio, 32 / 22); background: var(--ill-wall); border-radius: 3px; }
 .mib-plate__art > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mib-plate figcaption { font: 400 var(--type-caption-size)/1.45 var(--font-sans); color: var(--text-secondary); max-width: 46ch; }
-.mib-plate__num { margin-right: 8px; font: 700 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-primary); }
-.mib-plate--torn .mib-plate__art { border-radius: 0; clip-path: var(--mib-torn-1); }
-.mib-plate--torn.mib-plate--t2 .mib-plate__art { clip-path: var(--mib-torn-2); }
-.mib-plate--torn.mib-plate--t3 .mib-plate__art { clip-path: var(--mib-torn-3); }
+.mib-plate__num { display: none; }   /* "Plate 1" numbering removed (slop audit phase 3, 2026-12-23); the caption text stays, it carries the AI-generated disclosure */
+.mib-plate--torn .mib-plate__art { border-radius: 3px; }   /* torn edges removed 2026-12-23 (slop audit): straight edges */
 .mib-plate--wide .mib-plate__art { --_ratio: 32 / 14; }
 .mib-plate--small { gap: 6px; }
 .mib-plate--small figcaption { font-size: 12px; }
 
 /* ---------- P5 · Torn-edge window ------------------------------------ */
-.mib-torn { clip-path: var(--mib-torn-1); } .mib-torn--2 { clip-path: var(--mib-torn-2); } .mib-torn--3 { clip-path: var(--mib-torn-3); }
+.mib-torn, .mib-torn--2, .mib-torn--3 { clip-path: none; }   /* torn edges removed 2026-12-23 (slop audit) */
 
-/* Chapter tear: a full-width band whose top (and optionally bottom) edge is torn paper.
-   The edge is a mask that tiles horizontally, so it works at any width. */
-.mib-tearband { position: relative; background: var(--_band, var(--bg-band)); filter: drop-shadow(0 -1px 1.5px var(--mib-paper-edge)); }
-.mib-tearband::before, .mib-tearband--both::after {
-  content: ""; position: absolute; left: 0; right: 0; height: 16px; background: inherit; pointer-events: none;
-}
-.mib-tearband::before { top: -15px; -webkit-mask: var(--mib-tear-top) repeat-x left bottom / 240px 16px; mask: var(--mib-tear-top) repeat-x left bottom / 240px 16px; }
-.mib-tearband--both::after { bottom: -15px; -webkit-mask: var(--mib-tear-bottom) repeat-x left top / 240px 16px; mask: var(--mib-tear-bottom) repeat-x left top / 240px 16px; }
-/* thin torn strip between chapters */
-.mib-tear { height: 10px; margin: 44px 0 34px; }
-.mib-tear.mib-tearband { --_band: var(--bg-sunken); }
+/* Band: a full-width section of its own colour. Its torn top and bottom edges
+   were removed 2026-12-23 (slop audit, phase 3): the band now has straight edges.
+   The thin torn strip between chapters (.mib-tear) draws nothing; the section
+   gap separates chapters. */
+.mib-tearband { position: relative; background: var(--_band, var(--bg-band)); }
+.mib-tear { display: none; }
 
 /* ---------- Paper lift (v0.6, border policy) ----------------------------------------------
    Surfaces are separated from the page by TONE and a restrained paper shadow, never by an outline.
@@ -65,12 +58,10 @@
   --mib-lift-2: 0 1px 0 var(--mib-paper-edge), 0 2px 4px color-mix(in srgb, var(--ill-shade) 40%, transparent), 0 26px 44px -26px var(--ill-shade);
 }
 /* ---------- Paper layering (physical detail) ------------------------ */
-/* A sheet with one sheet peeking behind it: used by the contents sheet, index cards, folders.
-   v0.6: the outlines are gone; the sheet behind is a darker paper TONE offset under the top sheet. */
-.mib-layered {
-  position: relative; background: var(--bg-sheet);
-  box-shadow: 5px 6px 0 -1px var(--bg-sunken), var(--mib-lift-2);
-}
-/* "laid down" entrance (Kite's dealt card), used by sheets that appear */
-@keyframes mib-lay { from { opacity: 0; transform: translateY(8px) rotate(-.8deg); } to { opacity: 1; transform: none; } }
+/* A sheet on the page: used by the contents sheet, index cards, folders. The second
+   sheet that peeked out behind it (a hard offset shadow) was removed 2026-12-23
+   (slop audit, phase 3). */
+.mib-layered { position: relative; background: var(--bg-sheet); box-shadow: var(--mib-lift-2); }
+/* entrance used by sheets that appear: a short rise, no tilt */
+@keyframes mib-lay { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .mib-paperart .pa-day, .mib-paperart .pa-night { transition: none; } }

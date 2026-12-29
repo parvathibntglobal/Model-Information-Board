@@ -1,18 +1,21 @@
-"""STAGE 7, SHADOW (iai-17, Parvathi 2026-12-09): "what kind of post is this?",
-asked of a decision model for each kept AI Watch post.
+"""STAGE 7 (iai-17, Parvathi 2026-12-09; DECIDES since 2026-12-21): "what kind of post is
+this?", asked of a decision model for each kept AI Watch post.
 
 Code drops plain junk well; what it lets through needs reading (contract
 industry_ai.yaml `kind_read` gives the measured case). So one question per kept
 post, with one answer from a fixed list: news, research, tool or product,
 how-to, use case, opinion, question, selling, not about AI.
 
-SHADOW: NOTHING DEPENDS ON THE ANSWER (team review, 2026-12-09). It is stored in
-`iai_kind_read` and read by scripts/measure_iai_kind_read.py, the Info view's counts
-and AI Watch's "Jev says" filter, which only LISTS posts by Jev's kind or by the hide
-rule (`would_hide_sql`). No label, flag, show-bar point or list leaves a post out on
-it; `affects_labels: true` is refused below. Before
-it may count, it is measured against anooj's hand types and the show bar's points
-are refitted on model kinds (they were fitted on code's types).
+IT WAS SHADOW FROM 2026-12-09 AND DECIDES SINCE 2026-12-21 (Parvathi: Jev is a decision
+model, CLAUDE.md rule 2 binds only the model fetch; Anooj's four conditions, #760).
+With `kind_read.affects_labels: true` AI Watch's list LEAVES OUT a kept post the hide
+rule names (`would_hide_sql`: an answered read of a `hide.kinds` kind at
+`hide.min_confidence` or more), says how many it hid, and the "Jev says: Hidden"
+filter and Admin -> AI in industries list them. It drops nothing, changes no label,
+flag, show-bar point or total, and the public readers (Community trends, the News
+page, the Analysis and industry-blog writers) do not read it. The answer is stored in
+`iai_kind_read`, read by scripts/measure_iai_kind_read.py and the Info view's counts.
+`decides` is the one question every reader asks, so no page re-reads the flag.
 
 THE MODEL PROPOSES, CODE CHECKS (CLAUDE.md rule 2; the entry for this caller goes
 with its PR): an answer counts as `answered` only when OpenRouter says the model
@@ -117,12 +120,10 @@ def load(path: Path | None = None) -> dict[str, Any]:
     for key in ("enabled", "affects_labels"):
         if not isinstance(block[key], bool):
             raise KindReadConfigError(f"kind_read.{key} must be true or false")
-    if block["affects_labels"]:
-        # SHADOW UNTIL MEASURED (team review, 2026-12-09): turning this on needs a
-        # reader that does not exist yet and the measurement that would justify it.
-        raise KindReadConfigError(
-            "kind_read.affects_labels: true is refused - the answer is shadow until it is "
-            "measured and the show bar is refitted on model kinds")
+    # `affects_labels: true` is allowed since 2026-12-21 (Parvathi; Anooj's condition 4):
+    # the hide rule below must then be COMPLETE, and its threshold is the contract's,
+    # never a code default. Every key below is required with it off as well, so an
+    # off block cannot be switched on by deleting a line.
     for key in ("model", "endpoint", "instructions"):
         if not isinstance(block[key], str) or not block[key].strip():
             raise KindReadConfigError(f"kind_read.{key} must be a non-empty string")
@@ -158,13 +159,20 @@ def load(path: Path | None = None) -> dict[str, Any]:
     return block
 
 
+def decides(block: dict[str, Any]) -> bool:
+    """Whether Jev's answer decides what AI Watch's list shows: `kind_read.enabled`
+    AND `kind_read.affects_labels`. `enabled: false` stops every call, so no answer is
+    read while it is off (the stored answers are old, never silently trusted)."""
+    return bool(block["enabled"] and block["affects_labels"])
+
+
 def would_hide_sql(block: dict[str, Any], item_id: str = "id") -> tuple[str, dict[str, Any]]:
     """THE HIDE RULE AS SQL (2026-12-09): the posts `kind_read.hide` names - an
     answered read of one of its kinds at `min_confidence` or more - as a predicate on
-    `item_id`, with its parameters. TODAY IT ONLY LISTS (shadow): AI Watch's "Jev
-    says" filter and the Info view's count read it, so the team can hand-check what
-    it would hide; no page leaves a post out on it while `affects_labels` is refused.
-    Needs `iai_kind_read`; the caller checks the table exists."""
+    `item_id`, with its parameters. When `decides(block)` AI Watch's list leaves these
+    posts out and counts them; otherwise (shadow) it only lists them. The Info view and
+    Admin count and list them in both states. Needs `iai_kind_read`; the caller
+    checks the table exists."""
     if not re.fullmatch(r"[a-z_.]+", item_id):
         raise ValueError(f"not a column: {item_id!r}")
     return (
@@ -579,6 +587,15 @@ def run(conn, *, run_id: str, pipeline_version: str, since: datetime,
         spent_today_before=round(spent_before, 8),
         daily_budget_usd=block["daily_budget_usd"],
         stopped="; ".join(x for x in (halt, budget_stop) if x) or None,
+        # HOW MANY OF THIS RUN'S ANSWERS THE HIDE RULE NAMES (Anooj's review of #820):
+        # the person reading the run's note learns when Admin has new posts to read. Of
+        # `answered` (this run's own answers); `decides` says hidden or only listed.
+        answered=sum(1 for r in reads if r.state == "answered"),
+        hidden=sum(1 for r in reads if r.state == "answered"
+                   and r.kind in block["hide"]["kinds"]
+                   and r.confidence is not None
+                   and r.confidence >= float(block["hide"]["min_confidence"])),
+        decides=decides(block),
     )
     if log:
         write_log(summary)

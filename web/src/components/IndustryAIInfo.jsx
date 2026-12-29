@@ -166,7 +166,7 @@ const RUN_STATUS_LABEL = { ran: 'ran', off: 'off', no_table: 'table missing', er
 const dollars = (v) => (v == null ? '–' : `$${Number(v).toFixed(6)}`)
 const tokensOf = (v) => (v == null ? 'not reported' : Number(v).toLocaleString())
 
-/** STAGE 7 (iai-17, SHADOW): what kind of post, asked of a decision model. Its
+/** STAGE 7 (iai-17; decides since 2026-12-21): what kind of post, asked of a decision model. Its
  *  settings and THE PROMPT come from the Info payload (`kind_read`, built by the same
  *  function that makes each call); the run log and totals from /industry-ai/kind-runs.
  *  No number is written here (rule 11). */
@@ -194,14 +194,24 @@ function KindRead({ k }) {
     <section className="card iai-card" id="iai-kind">
       <div className="iai-agent-head">
         <h2>Kind of post: Jev, a decision model</h2>
-        <span className={`iai-tag${k.enabled ? ' iai-tag-on' : ''}`}>{k.enabled ? 'on, in shadow' : 'off'}</span>
+        <span className={`iai-tag${k.enabled ? ' iai-tag-on' : ''}`}>{k.enabled ? (k.decides ? 'on, decides' : 'on, in shadow') : 'off'}</span>
       </div>
       <p className="iai-def">
         The last step. Each post the code keeps is
         sent to <span className="mono">{k.model}</span> with one question: what kind of post is it? It picks one answer
-        from a fixed list and writes no text. <b>Nothing depends on the answer yet:</b> no label, flag or list leaves a
-        post out on it; AI Watch&apos;s &quot;Jev says&quot; filter only lists by it. It is stored and measured
-        against hand labels first.
+        from a fixed list and writes no text.{' '}
+        {k.decides ? (
+          <><b>Its answer decides one thing:</b> AI Watch&apos;s list leaves out a kept post Jev read as{' '}
+            {(k.hide?.kinds || []).map((x) => (KIND_LABEL[x] || x).toLowerCase()).join(' or ')} when it was at least{' '}
+            <span className="tnum">{Math.round((k.hide?.min_confidence || 0) * 100)}%</span> sure, and says how many it
+            left out. Nothing is dropped: the post stays stored and counted in every total, the &quot;Jev says&quot; filter
+            lists it, and Admin shows each one. It changes no label or flag. Jev is a model and can be wrong; a person read
+            every post it would have hidden in the shadow week&apos;s runs, in full, before this was switched on (all 35
+            were selling).</>
+        ) : (
+          <><b>Nothing depends on the answer yet:</b> no label, flag or list leaves a post out on it; AI Watch&apos;s
+            &quot;Jev says&quot; filter only lists by it. It is stored and measured against hand labels first.</>
+        )}
       </p>
 
       <h3 className="iai-sub">Jev&apos;s prompt</h3>
@@ -230,20 +240,27 @@ function KindRead({ k }) {
       <h3 className="iai-sub">Settings</h3>
       <dl className="iai-settings">
         <div><dt>Switch</dt><dd>{onOff(k.enabled)}</dd></div>
-        <div><dt>Changes labels</dt><dd>{k.affects_labels ? 'yes' : 'no (shadow)'}</dd></div>
+        <div><dt>Decides what AI Watch lists</dt><dd>{k.decides ? 'yes' : 'no (shadow)'}</dd></div>
         <div><dt>Daily budget</dt><dd className="tnum">${k.daily_budget_usd}</dd></div>
         <div><dt>Posts asked per run, at most</dt><dd className="tnum">{k.max_per_run}</dd></div>
         <div><dt>Run stops asking after</dt><dd><span className="tnum">{k.stop_after_failures}</span> failed calls
           in a row, or <span className="tnum">{k.max_minutes}</span> minutes</dd></div>
         <div><dt>Unanswered posts asked again for</dt><dd><span className="tnum">{k.retry_days}</span> days</dd></div>
         {k.hide && (
-          <div><dt>Hide rule (not in force)</dt><dd>{k.hide.kinds.map((x) => KIND_LABEL[x] || x).join(', ')}, when
+          <div><dt>Hide rule {k.decides ? '(in force on AI Watch’s list)' : '(not in force)'}</dt><dd>{k.hide.kinds.map((x) => KIND_LABEL[x] || x).join(', ')}, when
             Jev is at least <span className="tnum">{Math.round(k.hide.min_confidence * 100)}%</span> sure</dd></div>)}
       </dl>
       {k.hide && (
         <p className="dim iai-note">
-          The hide rule is written down for the shadow week and hides nothing yet. AI Watch&apos;s &quot;Jev says&quot;
-          filter lists the posts it would hide, so the team can read them before it is switched on.
+          {k.decides ? (
+            <>The hide rule is in force on AI Watch&apos;s own list only. The public pages (community trends, the News
+              page&apos;s community posts, the Analysis and industry-blog writers&apos; material) do not read it. The
+              threshold is the contract&apos;s own (<span className="mono">kind_read.hide.min_confidence</span>); the
+              code has no default for it. A post it hides is counted, never dropped.</>
+          ) : (
+            <>The hide rule is written down and hides nothing: AI Watch&apos;s &quot;Jev says&quot; filter lists the posts
+              it would hide, so the team can read them first.</>
+          )}
         </p>)}
       <p className="dim iai-note">
         Each run asks only about the AI Watch posts it collected itself, never older ones already stored, plus
@@ -298,7 +315,7 @@ function KindRead({ k }) {
               <>. Jev chose the same kind as the code&apos;s own type on <b className="tnum">{d.same_as_code}</b> of{' '}
                 <span className="tnum">{d.answered}</span>.</>)}
             {d.would_hide != null && (
-              <> The hide rule would hide <b className="tnum">{d.would_hide}</b> of the{' '}
+              <> The hide rule {d.decides ? 'hides' : 'would hide'} <b className="tnum">{d.would_hide}</b> of the{' '}
                 <span className="tnum">{d.kept_answered}</span> kept AI Watch posts answered.</>)}
           </p>
           <ul className="iai-chips">
@@ -584,13 +601,17 @@ export default function IndustryAIInfo() {
           <li><span className="dim">Collects posts up to</span><b className="tnum">{watch.max_age_days ?? '–'} days old</b></li>
           {info.kind_read && (
             <li><span className="dim">Kind of post (Jev)</span>
-              <b>{info.kind_read.enabled ? 'on, in shadow' : 'off'}</b></li>)}
+              <b>{info.kind_read.enabled ? (info.kind_read.decides ? 'on, decides' : 'on, in shadow') : 'off'}</b></li>)}
           <li><span className="dim">Rules version</span><b className="mono">{info.rules_version || '–'}</b></li>
         </ul>
         <p className="iai-def">
           <b>Code decides</b> what is kept, dropped, labelled and shown.
-          {info.kind_read && <> At the end, a decision model gives each kept AI Watch post a kind, in shadow: nothing
-            depends on its answer yet (&quot;Kind of post&quot; below).</>}{' '}
+          {info.kind_read && (info.kind_read.decides
+            ? <> At the end, a decision model, Jev, gives each kept AI Watch post a kind, and its answer decides which
+              posts the AI Watch list shows: it leaves out a post Jev read as selling and was sure of, says how many, and
+              drops nothing (&quot;Kind of post&quot; below).</>
+            : <> At the end, a decision model gives each kept AI Watch post a kind, in shadow: nothing
+              depends on its answer yet (&quot;Kind of post&quot; below).</>)}{' '}
           It has its own run (see &quot;When it runs&quot;). Every post a watch list found is an AI Watch post,
           whether or not the old keyword search found it too (iai-20).
         </p>
@@ -626,8 +647,10 @@ export default function IndustryAIInfo() {
           <li><b>Label</b>: the industry or industries its keywords confirm, and a content type (
             {info.types.map((t) => TYPE_LABEL[t] || t).join(', ')}).</li>
           {info.kind_read && (
-            <li><b>Kind of post</b> (in shadow, {onOff(info.kind_read.enabled)}):
-              Jev, a decision model, says what kind each kept post is; nothing depends on its answer yet.{' '}
+            <li><b>Kind of post</b> ({info.kind_read.decides ? 'decides' : 'in shadow'}, {onOff(info.kind_read.enabled)}):
+              Jev, a decision model, says what kind each kept post is
+              {info.kind_read.decides ? '; AI Watch’s list leaves out the posts it read as selling and was sure of, and counts them.'
+                : '; nothing depends on its answer yet.'}{' '}
               <JumpTo id="iai-kind">See its prompt</JumpTo>.</li>)}
           <li><b>Store</b>: AI Watch lists its kept posts, each with its text up to its first{' '}
             <span className="tnum">{info.excerpt_chars ?? '–'}</span> characters (most posts are shorter, so are
