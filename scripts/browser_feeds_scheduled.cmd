@@ -24,5 +24,6 @@ rem an error as a failed run. Ending on the echo above reported 0x0 for two
 rem days of refused runs (2026-12-12 to 12-14, a stale browser lock).
 rem The session's own code was itself 0 for every run and capture until
 rem 2026-12-23 (scripts/browser_feeds.py, session_exit_code): since then 0 is a
-rem session that ended ok, 1 one that ended anything else, 2 no session.
+rem session that ended ok, 1 one that ended anything else, 2 no session. 4 is no
+rem session because the machine had no internet (2026-12-29); nothing is paused.
 endlocal & exit /b %RC%

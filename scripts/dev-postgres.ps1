@@ -64,6 +64,7 @@ $PG_VERSION = "17.6-1"
 $PORT       = 5433
 $DBNAME     = "modelboard_test"
 $USER       = "postgres"
+$READY_SECONDS = 900   # how long a start may take to accept connections (Wait-ServerReady)
 
 $root    = Join-Path $env:LOCALAPPDATA "modelboard-pg"
 $binRoot = Join-Path $root "pg"
@@ -179,6 +180,29 @@ function Test-ServerRunning {
     return ($LASTEXITCODE -eq 0)
 }
 
+# RUNNING IS NOT READY (2026-12-29). After an unclean stop the server first syncs
+# its whole data directory and refuses every connection meanwhile ("the database
+# system is starting up"). pg_ctl waits 60 s by default, then this script went on
+# and the YouTube job started against a database that refused it: keywords on 27
+# and 28 Dec, and captions, exited 1 that way. On those three starts of 28 Dec it
+# took 129 to 168 s; the slowest start in this machine's pg.log took 639 s, so the
+# limit is above that. Returns only when a connection is accepted, else throws.
+function Wait-ServerReady {
+    $ErrorActionPreference = "Continue"
+    $until = (Get-Date).AddSeconds($READY_SECONDS)
+    $said = $false
+    while ($true) {
+        & (Join-Path $bin "pg_isready.exe") -h localhost -p $PORT -q *> $null
+        if ($LASTEXITCODE -eq 0) { return }
+        if (-not (Test-ServerRunning)) { throw "the server stopped while starting, see $log" }
+        if ((Get-Date) -ge $until) {
+            throw "the server is running but accepted no connection in $READY_SECONDS s, see $log"
+        }
+        if (-not $said) { Write-Host "waiting for the server to accept connections ..."; $said = $true }
+        Start-Sleep -Seconds 2
+    }
+}
+
 
 # ── stop / destroy ────────────────────────────────────────────────────────
 
@@ -266,13 +290,15 @@ if (-not (Test-Path $data)) {
 if (-not (Test-ServerRunning)) {
     Assert-PortIsOurs
     Write-Host "starting on port $PORT ..."
-    $rc = Invoke-PgCtl @("-D", $data, "-l", $log, "-o", "-p $PORT", "-w", "start")
+    $rc = Invoke-PgCtl @("-D", $data, "-l", $log, "-o", "-p $PORT", "-w", "-t", "$READY_SECONDS", "start")
     if (-not (Test-ServerRunning)) {
         throw "server did not start (pg_ctl exit $rc), see $log and $pgCtlLog"
     }
 }
 # Running by its data folder says nothing about the port: check who answers there.
 Assert-PortIsOurs
+# Also when this run did not start it: another job may have, moments ago.
+Wait-ServerReady
 
 
 # ── database and the disposable mark ──────────────────────────────────────

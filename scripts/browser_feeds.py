@@ -81,6 +81,7 @@ from collect.browser_feeds import (  # noqa: E402
     judge_page,
     junk,
     model_names,
+    online,
     pictures,
     review,
     sample,
@@ -337,12 +338,30 @@ EXIT_OK = 0  # the session ran and ended `ok`, or the guard said only "not now"
 EXIT_FAILED = 1  # the session ran and ended anything else (error, challenge, no posts, ...)
 EXIT_REFUSED = 2  # no session, and none until a person acts: halted, paused, switched
 #                   off, a setting missing, or the platform has no parser
+EXIT_OFFLINE = 4  # no session: the machine had no internet (2026-12-29). Not 0, because
+#                   the slot's posts were missed; not 2, because no person need act. 3 is
+#                   the YouTube tasks' "local Postgres did not start"
 
 
 #: The one outcome that is a success, per command: a `run` ends `ok`, a
 #: `capture` ends `captured` (collect/browser_feeds/session.py). Read per
 #: command, since `captured` from a run or `ok` from a capture is neither's.
 SUCCESS_OUTCOME = {"run": "ok", "capture": "captured"}
+
+
+def no_internet(cfg, plat, root: Path, *, command: str) -> bool:
+    """True when the guard would allow this session but the machine is offline, so
+    it must not start (collect/browser_feeds/online.py says why). A session the
+    guard refuses is not asked: its own reasons are printed as before."""
+    if command == "run" and plat.capture_only:
+        return False
+    if guard.refusals(cfg, plat, load_state(plat.key, root), datetime.now().astimezone()):
+        return False
+    if online.wait_until_online(cfg.network_hosts, cfg.network_wait_seconds):
+        return False
+    print(f"{plat.key}: not run - no internet. No session is recorded and nothing counts "
+          "toward a halt; the next slot tries again.")
+    return True
 
 
 def session_exit_code(record: dict | None, *, command: str) -> int:
@@ -831,6 +850,10 @@ def main(argv: list[str] | None = None) -> int:
             cmd_status(cfg, root)
         elif args.cmd == "login":
             session.login(cfg, _platform(cfg, args.platform), root)
+        elif args.cmd in ("run", "capture") and no_internet(
+            cfg, _platform(cfg, args.platform), root, command=args.cmd
+        ):
+            code = EXIT_OFFLINE
         elif args.cmd == "run":
             try:
                 plat, now = _platform(cfg, args.platform), datetime.now().astimezone()

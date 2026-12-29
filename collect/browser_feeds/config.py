@@ -286,6 +286,9 @@ EXPANDABLE_PLATFORMS = frozenset({"x"})
 class Config:
     enabled: bool
     lock_wait_seconds: int
+    #: Asked for internet before a session (online.py): any one answering is online.
+    network_hosts: tuple[str, ...]
+    network_wait_seconds: int
     identify_user_agent: bool
     locale: str
     timezone_id: str
@@ -401,7 +404,17 @@ def parse(raw: Any) -> Config:
 
     enabled = need(raw, "enabled", bool, "")
     lock_wait = need(raw, "lock_wait_seconds", int, "")
-    ua = need(raw, "user_agent", dict, "")
+    network = need(raw, "network", dict, "")
+    net_hosts = need(network, "hosts", list, "network.") if network is not None else None
+    if net_hosts is not None and (
+        not net_hosts
+        or not all(isinstance(h, str) and h.strip() and "/" not in h for h in net_hosts)
+    ):
+        problems.append("network.hosts: must list one or more host names, no scheme or path")
+    net_wait = need(network, "wait_seconds", int, "network.") if network is not None else None
+    if net_wait is not None and net_wait < 0:
+        problems.append(f"network.wait_seconds: must be 0 or more, got {net_wait}")
+    ua =need(raw, "user_agent", dict, "")
     identify = need(ua, "identify", bool, "user_agent.") if ua is not None else None
     browser = need(raw, "browser", dict, "")
     locale = timezone_id = chrome_path = None
@@ -577,6 +590,8 @@ def parse(raw: Any) -> Config:
     return Config(
         enabled=enabled,
         lock_wait_seconds=lock_wait,
+        network_hosts=tuple(h.strip() for h in net_hosts),
+        network_wait_seconds=net_wait,
         identify_user_agent=identify,
         locale=locale.strip(),
         timezone_id=timezone_id.strip(),

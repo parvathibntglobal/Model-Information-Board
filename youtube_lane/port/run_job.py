@@ -27,6 +27,8 @@ the feeds' scripts/browser_feeds_scheduled.cmd reports the same way):
        is then paused or switched off, and a person looks at it); or, before
        any job, the model waiting list could not be read and was moved aside
        (#795 review: the line printed names the file)
+    4  no job ran: the machine had no internet (2026-12-29, the feeds' own code
+       and check). 3 is youtube_scheduled.cmd's: local Postgres did not start
 
 The team's collectors catch their own errors and _run_job then reports
 SUCCESS, so a browser job's result is read from the session it recorded in
@@ -133,6 +135,31 @@ def waiting_list_check() -> bool:
     return False
 
 
+#: Exit code when the machine had no internet (scripts/browser_feeds.py EXIT_OFFLINE).
+EXIT_OFFLINE = 4
+
+
+def internet_check() -> bool:
+    """Before the jobs: every one of them reads the internet, so with none the run
+    stops here (2026-12-28: robots.txt gave no answer for home and subscriptions,
+    and the caption job tried video after video). The board's own check and the
+    feeds' own hosts and wait (contract/browser_feeds.yaml, `network`), so one
+    setting covers all six platforms. True when the run may go ahead."""
+    from pathlib import Path
+
+    repo = str(Path(__file__).resolve().parents[2])
+    if repo not in sys.path:
+        sys.path.append(repo)
+    from collect.browser_feeds import config as feeds_config
+    from collect.browser_feeds import online
+
+    cfg = feeds_config.load()
+    if online.wait_until_online(cfg.network_hosts, cfg.network_wait_seconds):
+        return True
+    print("NO INTERNET: no job ran and nothing was recorded; the next slot tries again")
+    return False
+
+
 #: The publish step's name in cron_runs (web/src/ytlane/LaneAdmin.jsx JOBS labels it).
 PUBLISH_RUN = "publish_video_articles"
 #: scripts/sync_yt_video_articles.py RESULT_PREFIX: its last line, then JSON counts.
@@ -210,6 +237,9 @@ if __name__ == "__main__":
     model_settings_check()
     if not waiting_list_check():
         sys.exit(1)
+    if not internet_check():
+        print_waiting()
+        sys.exit(EXIT_OFFLINE)
     rc, ran_any = run(sys.argv[1:])
     # THE ADMIN COPY (2026-12-14, PROPOSED; scripts/sync_lane_admin.py in the
     # board's repository): after the jobs, copy the lane's admin to the board so

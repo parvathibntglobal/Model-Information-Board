@@ -67,6 +67,19 @@ enabled: true # master switch: false stops every platform
 # deleted it, twice on 2026-12-16.
 lock_wait_seconds: 1800
 
+# NO INTERNET IS NOT A STOP (anooj, 2026-12-29). A laptop that wakes starts its
+# missed slots before the Wi-Fi is back: on 2026-12-26 all five feeds failed on
+# their first page that way and were halted for three days. So before a session,
+# and before a YouTube job (youtube_lane/port/run_job.py), the machine is asked
+# whether it is online: a plain connection to each host below, closed at once,
+# with nothing sent (collect/browser_feeds/online.py). ONE answering is online.
+# None answering after `wait_seconds`: the slot is skipped with exit code 4, no
+# session is recorded and nothing counts toward a halt. 180 is a starting value,
+# unmeasured: that morning the feeds failed over 63 s, one after the other.
+network:
+  hosts: [www.youtube.com, github.com, www.reddit.com]
+  wait_seconds: 180
+
 user_agent:
   # Append the board's USER_AGENT (with its contact URL) to the browser's own
   # user agent, as CLAUDE.md asks of every fetch. The browser's own part is
