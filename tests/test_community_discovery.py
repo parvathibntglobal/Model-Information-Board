@@ -923,7 +923,7 @@ def test_a_failed_later_page_keeps_the_first_page_as_a_listing(tmp_path, reddit_
         },
     }
 
-    def read(answers):
+    def read(answers, search=False):
         calls = []
 
         def answer(request):
@@ -943,6 +943,8 @@ def test_a_failed_later_page_keeps_the_first_page_as_a_listing(tmp_path, reddit_
             clock=lambda: NOW,
             sleeper=lambda _s: None,
         )
+        if search:
+            return h.search("ai in legal", pages=2)
         return h.list_subreddit("busy", pages=2, more_while_span_under_days=1)
 
     for status in (404, 429, 500):
@@ -964,18 +966,27 @@ def test_a_failed_later_page_keeps_the_first_page_as_a_listing(tmp_path, reddit_
         httpx.ConnectError("dropped"),
         (200, b"<html>not json</html>"),
     )
-    for second in raised:
+    kinds = ("ReadTimeout", "ConnectError", "JSONDecodeError")
+    for second, kind in zip(raised, kinds, strict=True):
         run = read([(200, first), second])
         assert len(run.posts) == 3 and run.pages_fetched == 2, second
+        assert not run.exhausted, second  # cut short, never read as finished
         detail, failure, provider = cd.listing_outcome(run)
         assert failure is None and "a later page was not read" in detail, second
-        # AI Watch reads the same run: its posts are kept, the read is still an error
-        # and the provider is counted as failing (it gave no answer).
-        assert hv.failure_of(run) and hv.provider_failed(run), second
+        # Other callers (coding lane, sweep) read the same run: its posts are kept,
+        # the read is still an error naming what failed (#870 review, 3), and the
+        # provider is counted as failing (it gave no answer).
+        assert hv.failure_of(run) == f"1 request(s) failed ({kind})"
+        assert hv.provider_failed(run), second
+        # `search` pages the same way (#870 review, 2).
+        run = read([(200, first), second], search=True)
+        assert len(run.posts) == 3 and not run.exhausted, second
+        assert hv.failure_of(run) == f"1 request(s) failed ({kind})"
     # A FIRST page that raises still raises: there is nothing to keep.
     for second in raised:
-        with pytest.raises((httpx.TransportError, ValueError)):
-            read([second])
+        for search in (False, True):
+            with pytest.raises((httpx.TransportError, ValueError)):
+                read([second], search=search)
 
 
 def test_a_fit_share_under_the_bar_is_weak(ccfg):

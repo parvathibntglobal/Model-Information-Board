@@ -465,6 +465,10 @@ class RedditRun:
 
     search_calls: int = 0
     http_errors: int = 0
+    #: What each raised request was (`ReadTimeout`, `ConnectError`, `JSONDecodeError`),
+    #: for `harvest.failure_of`'s reason: "1 request(s) failed (ReadTimeout)" (#870
+    #: review, 3). The type was in the stored reason when the request raised out.
+    failures: list[str] = field(default_factory=list)
     #: Failed requests the provider ANSWERED about what was asked
     #: (`collect.http.ANSWERED_STATUSES`): the account or query is wrong or gone,
     #: the provider is up. Read by collect/industry_ai/harvest.py
@@ -781,32 +785,14 @@ class RedditHarvester:
             if cursor:
                 params["cursor"] = cursor
 
-            response = self._get(SEARCH_PATH, params, run)
-            run.pages_fetched = page
-            if response is None:
+            # TRANSIENT UNTIL PROVEN OTHERWISE (an empty `data`). See the module
+            # docstring: a query with 175 results returned this, then 25 posts on
+            # five consecutive retries. Recording it as exhaustion turns a blip into
+            # a statement about the corpus. `_read_page` retries it.
+            got = self._read_page(SEARCH_PATH, params, run, page, label=f"search {query!r}")
+            if got is None:
                 break
-
-            payload = response.json()
-            data = payload.get("data")
-            if not isinstance(data, dict):
-                # TRANSIENT UNTIL PROVEN OTHERWISE. See the module docstring: a
-                # query with 175 results returned this, then 25 posts on five
-                # consecutive retries. Recording it as exhaustion turns a blip
-                # into a statement about the corpus.
-                data = self._retry_for_data(SEARCH_PATH, params, run)
-                if data is None:
-                    run.empty_response += 1
-                    break
-                # THE RETRY STORED ITS OWN PAGE and `response` still holds the
-                # EMPTY one. Storing that here would file a page with no posts
-                # beside posts that came from a different response - not
-                # corruption, since the store is content-addressed, but a
-                # `discovery_ref` that does not contain the documents it is the
-                # provenance for. A re-sieve would then read an empty page and
-                # conclude the query found nothing.
-                from_retry = True
-            else:
-                from_retry = False
+            response, data, from_retry = got
 
             # Stored BEFORE the sieve, so a rejected post's text survives.
             if not from_retry:
@@ -870,46 +856,10 @@ class RedditHarvester:
             if cursor:
                 params["cursor"] = cursor
 
-            # A LATER PAGE THAT RAISES KEEPS THE PAGES BEFORE IT (#869): a timeout,
-            # a dropped connection or a 200 that is not JSON is not an answer with a
-            # status, so it raised out of here and the posts already read were lost
-            # with it. Once posts are held it is a failed request (`http_errors`),
-            # recorded like any other, and the run returns what it has. A FIRST page
-            # that raises still raises: there is nothing to keep.
-            try:
-                response = self._get(LISTING_PATH, params, run)
-                run.pages_fetched = page
-                if response is None:
-                    break
-
-                payload = response.json()
-                data = payload.get("data")
-                if not isinstance(data, dict):
-                    # Same transient response as `search`. Retried before it is
-                    # believed; see the module docstring for the measurement.
-                    data = self._retry_for_data(LISTING_PATH, params, run)
-                    if data is None:
-                        run.empty_response += 1
-                        break
-                    # THE RETRY STORED ITS OWN PAGE and `response` still holds the
-                    # EMPTY one. Storing that here would file a page with no posts
-                    # beside posts that came from a different response - not
-                    # corruption, since the store is content-addressed, but a
-                    # `discovery_ref` that does not contain the documents it is the
-                    # provenance for. A re-sieve would then read an empty page and
-                    # conclude the query found nothing.
-                    from_retry = True
-                else:
-                    from_retry = False
-            except (httpx.TransportError, ValueError) as e:
-                if not run.posts:
-                    raise
-                run.pages_fetched = page
-                run.http_errors += 1
-                log.warning("reddit: r/%s page %d not read (%s); the %d post(s) read "
-                            "before it are kept", subreddit, page, type(e).__name__,
-                            len(run.posts))
+            got = self._read_page(LISTING_PATH, params, run, page, label=f"r/{subreddit}")
+            if got is None:
                 break
+            response, data, from_retry = got
 
             # Stored BEFORE the sieve, so a rejected post's text survives and a
             # later re-sieve is possible over what this run actually saw.
@@ -936,6 +886,49 @@ class RedditHarvester:
 
         run.finished_at = self._clock()
         return run
+
+    def _read_page(self, path: str, params: dict[str, str], run: RedditRun, page: int,
+                   *, label: str):
+        """One page of `search` or `list_subreddit`: (response, data, from_retry), or
+        None when the paging stops here (no response, or empty after the retries).
+
+        A LATER PAGE THAT RAISES KEEPS THE PAGES BEFORE IT (#869, #870 review): a
+        timeout, a dropped connection or a 200 that is not JSON is not an answer with
+        a status, so it raised out of the paging and the posts already read were lost
+        with it (a sweep of many subreddits stopped). Once posts are held it is a
+        failed request (`http_errors`, its type in `failures`), logged, and the paging
+        stops with what it has; it is not `exhausted`, so a cut-short read never
+        passes for a finished one. A FIRST page that raises still raises: a source we
+        could not read at all must not pass for a quiet one.
+        """
+        try:
+            response = self._get(path, params, run)
+            run.pages_fetched = page
+            if response is None:
+                return None
+            data = response.json().get("data")
+            if isinstance(data, dict):
+                return response, data, False
+            data = self._retry_for_data(path, params, run)
+            if data is None:
+                run.empty_response += 1
+                return None
+            # THE RETRY STORED ITS OWN PAGE and `response` still holds the EMPTY
+            # one. Storing that here would file a page with no posts beside posts
+            # that came from a different response - not corruption, since the store
+            # is content-addressed, but a `discovery_ref` that does not contain the
+            # documents it is the provenance for. A re-sieve would then read an
+            # empty page and conclude the query found nothing.
+            return response, data, True
+        except (httpx.TransportError, ValueError) as e:
+            if not run.posts:
+                raise
+            run.pages_fetched = page
+            run.http_errors += 1
+            run.failures.append(type(e).__name__)
+            log.warning("reddit: %s page %d not read (%s); the %d post(s) read before it "
+                        "are kept", label, page, type(e).__name__, len(run.posts))
+            return None
 
     def _retry_for_data(self, path: str, params: dict[str, str], run: RedditRun,
                         attempts: int = 2):
