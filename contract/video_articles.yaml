@@ -1,10 +1,19 @@
 # WHICH YOUTUBE LANE VIDEOS BLOGS -> VIDEOS PUBLISHES (PROPOSED 2026-12-14, #749
 # review point 3). ONE SETTING, `publish`, read by scripts/sync_yt_video_articles.py.
 #
-# LIVE NOW: rapidapi_only (anooj, 2026-12-14: "RapidAPI videos only, for now";
-# the reviewer's own answer on point 3 is still to come, and switching is this
-# one line).
+# LIVE NOW: rapidapi_first (since 2026-12-29, anooj; approved by Parvathi the same
+# day, #868). Before it, from 2026-12-14:
+# rapidapi_only (anooj: "RapidAPI videos only, for now"). Switching back is this
+# one line, and the next sync then withdraws what only rapidapi_first allowed.
 #
+#   rapidapi_first  the videos of rapidapi_only, and also one the signed-in session
+#                   was shown LATER, when the lane had already found it through
+#                   RapidAPI: a channel-history record (`channel_history_run_items`)
+#                   dated before its first signed-in sighting. We knew of that
+#                   video without the login, so publishing it makes nothing public
+#                   that the login gave us. A video the session was shown first
+#                   stays private, and so does one with no dated RapidAPI record
+#                   (rule 6).
 #   rapidapi_only   only videos the lane found through RapidAPI, never one the
 #                   signed-in YouTube session was shown (Home, the "New to you"
 #                   tab on Home, subscriptions). Publishing those would make
@@ -16,8 +25,8 @@
 # is withdrawn (`not_eligible`), and one whose video becomes published again
 # comes back; a person's withdrawal holds either way.
 #
-# HOW rapidapi_only TELLS THE KINDS APART. The lane records how it found each
-# video in `videos.feed_type`; these are the RapidAPI ones:
+# HOW rapidapi_only AND rapidapi_first TELL THE KINDS APART. The lane records how
+# it found each video in `videos.feed_type`; these are the RapidAPI ones:
 #
 #   HISTORY_COLLECTION   a channel's uploads, read through RapidAPI
 #                        (youtube_lane/src/channel_history_collector.py)
@@ -25,9 +34,26 @@
 #                        (youtube_lane/src/services/rapidapi_search_client.py)
 #
 # `feed_type` holds the LATEST way a video was seen (a later sighting overwrites
-# it), so the sync ALSO refuses any video that appears in the Home collector's
-# own tables (`home_run_items`, `recommendations`), whatever its feed_type says.
-# That check is code, not a setting.
+# it), so the sync ALSO checks the tables where the signed-in session's sightings
+# are kept, whatever feed_type says: `home_run_items` (Home, New to you and, despite
+# its name, subscriptions) and `recommendations` (Home, New to you). rapidapi_only
+# refuses any video in them, rapidapi_first refuses one unless its channel-history
+# record is older than every row it has there. That check is code, not a setting.
+#
+# WHY THE ORDER, and not only "RapidAPI found it too": when RapidAPI does not
+# answer, the history collector falls back to videos the lane ALREADY holds
+# (`_fallback_channel_videos_from_db`) and records them the same way. So a history
+# record alone can be a signed-in video written down again. It can never be older
+# than the sighting that brought that video in, so the order settles it.
+# A keyword search leaves no dated record, so it cannot prove it came first.
+#
+# Counted 2026-12-29 on the lane's local database, approved caption articles:
+# 163 publishable under rapidapi_only, 211 under rapidapi_first. The 48 added are
+# 47 HISTORY_COLLECTION and 1 KEYWORD; their history records are from 2026-12-11
+# to 12-17 and their first signed-in sightings from 2026-12-17 to 12-21. 1 KEYWORD
+# video Home also showed stays private, having no dated record. The 58 whose feed
+# type is Home, New to you or subscriptions stay private too, 33 of them although
+# channel history listed them later.
 #
 # Counted 2026-12-14 on the lane's local database: of 23 approved caption
 # articles, 7 are on videos with these feed types (4 HISTORY_COLLECTION, 3
@@ -36,7 +62,7 @@
 # waiting for approval, none.
 #
 # No default in code (rule 12): the script refuses to run without both keys.
-publish: rapidapi_only
+publish: rapidapi_first
 
 # WHICH VIDEOS THE HOME PAGE SHOWS FIRST (PROPOSED 2026-12-17, anooj: "podcasts
 # are not yet in the home page, we need that in higher priority"). Read by
@@ -95,7 +121,7 @@ publish: rapidapi_only
 # nothing about the video (auto_selected in its breakdown). The sync treats it
 # as no score, NULL, so a channel's trust never makes a video "scored highly".
 # Measured 2026-12-22: 7 approved videos carry it, all from the signed-in
-# Subscriptions feed, which `rapidapi_only` does not publish anyway.
+# Subscriptions feed, which is not published anyway.
 #
 # The threshold, measured 2026-12-22 on the lane's local database: of 145
 # approved caption articles on publishable videos (HISTORY_COLLECTION or

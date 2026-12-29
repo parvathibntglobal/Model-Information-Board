@@ -654,15 +654,26 @@ These are the rules a helpful refactor will otherwise quietly violate.
      (`/video-articles`) read that table only, never the lane, so the
      sentence below about `YT_LANE_URL` still holds.
      **Which videos are published is one setting, `publish` in
-     `contract/video_articles.yaml`, and LIVE NOW is `rapidapi_only`**:
+     `contract/video_articles.yaml`.** From 2026-12-14 it was
+     `rapidapi_only`:
      videos found through RapidAPI (channel history, keyword search), never
      one the signed-in YouTube session was shown on Home or in
      subscriptions, which would make public what a logged-in session was
-     shown (condition 6 below). The other value, `all_approved`, publishes
-     both kinds and is not in use; the reviewer's answer on which kind may be
-     published is still to come. The lane's `feed_type` holds only a video's
+     shown (condition 6 below). The lane's `feed_type` holds only a video's
      latest sighting, so `rapidapi_only` also refuses any video the Home
-     collector's tables record. One article per
+     collector's tables record. **LIVE since 2026-12-29 (anooj; approved by
+     Parvathi the same day, #868): `rapidapi_first`**, which also publishes a
+     video the session was
+     shown LATER, when the lane's channel-history record of it is older than
+     its first signed-in sighting. The lane knew of that video without the
+     login, so publishing it makes nothing public that the login gave us. A
+     video the session was shown first, or one with no dated RapidAPI record,
+     stays private, and
+     so does every video whose feed type is Home, New to you or
+     subscriptions. The order is what decides, because a history record
+     alone can be a signed-in video written down again (the collector's fallback;
+     the contract file says how). `all_approved` publishes both kinds and is
+     not in use. One article per
      video, the newest approved one. Code refuses a row with no title or
      body, a malformed video or channel id, or markup, and stores it nowhere.
      A row is never deleted, only withdrawn, with its reason, and its address
