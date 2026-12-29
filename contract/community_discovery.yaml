@@ -231,7 +231,9 @@ gates:
   # post 187 days old, passed at 1.9 a week. The other 17 on that run's To review had
   # all posted within about 2 days. 30 is a choice, not a measurement: the stored
   # listings do not carry the newest post's date, so its effect on the other 39 read
-  # is unknown until the next run.
+  # is unknown until they are read again (`reads.recheck_days` after 2026-12-25, so
+  # from about 2027-01-22). A community already on To review keeps its grade until a
+  # person decides it.
   max_newest_post_days: 30
   # Spam, promotion, sign-up ads, hiring, copied, repeated or near-duplicate posts and
   # shared links.
