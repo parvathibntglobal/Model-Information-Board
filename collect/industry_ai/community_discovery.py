@@ -389,8 +389,31 @@ def rotate(planned: list[dict], last_asked: dict[str, Any], n: int) -> list[dict
     return sorted(planned, key=key)[: int(n)]
 
 
-#: A word for the English check's length: two letters or more.
-_WORD = re.compile(r"[^\W\d_]{2,}")
+def listing_outcome(run) -> tuple[str, str | None, bool | None]:
+    """(detail, failure, provider_failed) of one listing read.
+
+    A LATER PAGE THAT FAILS IS A NOTE, NOT A FAILED LISTING (#864 review, 1): the
+    adapter keeps the posts of the pages read before it, and those are a listing to
+    grade. Read as an error, a busy community lost its first page's posts to a 429, a
+    5xx or an empty answer on its second (not read), or to a 404 (set aside as
+    `not_readable` for `reads.recheck_days`). A failing FIRST page holds no posts and
+    stays a failure, as before."""
+    from collect.industry_ai import harvest as hv
+
+    failure = hv.failure_of(run)
+    detail = f"truncated: {run.truncated_by}" if run.truncated_by else ""
+    if failure and run.posts:
+        detail = "; ".join(x for x in (detail, f"a later page was not read: {failure}") if x)
+        return detail, None, False
+    return detail, failure, hv.provider_failed(run)
+
+
+#: A word for the English check's length: two letters or more, or ONE Chinese, Japanese
+#: or Korean character (#864 review, 3): those scripts put no spaces between words, so a
+#: whole sentence read as one word and was never judged. Same ranges as the evidence
+#: feed's copy check (judge/feed/checks.py), copied because collect/ never imports judge/.
+_CJK = "\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af"
+_WORD = re.compile(rf"[{_CJK}]|[^\W\d_{_CJK}]{{2,}}")
 
 
 def _whole(term: str) -> re.Pattern:
@@ -770,7 +793,11 @@ def listing_counts(items: list, results: dict, ccfg: dict, now: datetime | None 
         "link_share": _share(link_n, n),
         "top_link_domain": domains.most_common(1)[0][0] if domains else None,
         "top_link_share": _share(domains.most_common(1)[0][1], link_n) if domains else None,
-        "english_share": _share(english, len(texted)) if texted else None,
+        # Unknown below `gates.min_posts` judged posts (#864 review, 2): one long post
+        # among short titles decided the share alone.
+        "english_share": (
+            _share(english, len(texted)) if len(texted) >= int(ccfg["gates"]["min_posts"]) else None
+        ),
         "distinct_authors": len(authors) if authors else None,
         # OWN USE (a label with no threshold yet): kept posts AI Watch's rules flag as
         # first-hand ("voice_first_hand"). A count and a share, shown to the reviewer.
@@ -990,14 +1017,15 @@ def open_runner(
             q = {k: getattr(run, k, None) for k in ("quota_limit", "quota_remaining")}
             if any(v is not None for v in q.values()):
                 self.quota = q
+            detail, failure, provider = listing_outcome(run)
             return (
                 [hv._reddit_item(p) for p in run.posts],
                 # EVERY REQUEST, the empty-data retries included (#854 review, 7):
                 # pages_fetched counted the pages, and a retried page cost up to three.
                 max(run.search_calls, run.pages_fetched, 1),
-                (f"truncated: {run.truncated_by}" if run.truncated_by else ""),
-                hv.failure_of(run),
-                hv.provider_failed(run),
+                detail,
+                failure,
+                provider,
             )
 
         def search_communities(self, keyword: str, cursor: str | None):

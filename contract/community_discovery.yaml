@@ -280,7 +280,8 @@ grades:
   # and moves r/aistartupautomation (0.30) and r/aivideos (0.33) from A to B; nothing
   # else changes. All three were ones he would reject. Not 0.40: r/claudegamedev, a
   # keep, is at 0.409. Measured in sample (one reader, 18 communities): check again
-  # on the next run.
+  # when these communities are read again (`reads.recheck_days` after 2026-12-25, so
+  # from about 2027-01-22); new communities get this bar from the next run.
   a_min_fit_share: 0.35
   min_ai_share: 0.5
   # SURE OF ITS INDUSTRY, BUSY AND BIG ENOUGH (median post not `low_engagement`, known,
@@ -334,7 +335,10 @@ labels:
   # own, so its non-English filter chose them): of 1,896 English titles the old rule
   # read 48% English (that 0.48 again), the new one 83% of the 1,414 it judges; of the
   # full texts, 94% -> 98%; of the 13 posts AI Watch dropped as not English, none reads
-  # English under either rule.
+  # English under either rule. A Chinese, Japanese or Korean character counts as a
+  # word (no spaces between words there). The share is unknown, and no label set, when
+  # fewer than `gates.min_posts` posts are judged (#864 review): one long post among
+  # short titles decided it alone.
   english_min_words: 8
   english_more_words: [i, my, it, what, how, why, have, has, just, can, did, does, get,
                        but, not, that, who, will, would, should, was, we, any, anyone,

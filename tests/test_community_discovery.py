@@ -880,11 +880,76 @@ def test_english_is_judged_only_on_posts_long_enough(ccfg):
         items = [_item(i, author=f"a{i}", day=2, text=t) for i, t in enumerate(texts)]
         return cd.listing_counts(items, {it.id: _res() for it in items}, ccfg, NOW)["english_share"]
 
+    english = "What did you guys get when it made my first video yesterday?"
+    portuguese = "Criei um robô em Python com o Claude que traz esta coisa nova"
     # Short English titles (r/aicontentautomators' listing) are unknown, never non-English.
     assert share(["Faceless video ideas?", "My first AI channel"]) is None
     # Long ones read English with the wider list: none holds two of s2's own words.
-    assert share(["What did you guys get when it made my first video yesterday?"]) == 1.0
-    assert share(["Criei um robô em Python com o Claude que traz esta coisa nova"]) == 0.0
+    assert share([english] * 5) == 1.0
+    assert share([portuguese] * 5) == 0.0
+    # Under gates.min_posts judged posts the share is unknown (#864 review, 2): one long
+    # German post among 24 short English titles no longer reads "mostly not English".
+    german = "Kaufen Sie jetzt diese Werkzeuge heute billig online hier"
+    assert ccfg["gates"]["min_posts"] == 5
+    assert share(["My first AI channel"] * 24 + [german]) is None
+    # A Chinese or Japanese character is a word (#864 review, 3): no spaces between words,
+    # so a sentence was one word and never judged.
+    assert share(["我今天用人工智能写了一份报告"] * 5) == 0.0
+    assert share(["今日はAIで報告書を書きました"] * 5) == 0.0
+
+
+def test_a_failed_later_page_keeps_the_first_page_as_a_listing(tmp_path, reddit_env):
+    """#864 review, 1: a second page that fails is a note; the first page is graded."""
+    import httpx
+
+    from collect.adapters import reddit
+    from collect.limiter import HostLimiter
+    from collect.rawstore import RawStore
+
+    first = {
+        "success": True,
+        "data": {
+            "posts": [
+                {
+                    "data": {
+                        "name": f"t3_{i}",
+                        "title": "t",
+                        "created_utc": NOW.timestamp() - i * 3600,
+                    }
+                }
+                for i in range(3)
+            ],
+            "cursor": "c1",
+        },
+    }
+
+    def read(answers):
+        calls = []
+
+        def answer(request):
+            calls.append(request)
+            status, body = answers[min(len(calls), len(answers)) - 1]
+            return httpx.Response(status, json=body)
+
+        h = reddit.RedditHarvester(
+            client=httpx.Client(transport=httpx.MockTransport(answer)),
+            store=RawStore(tmp_path / "raw_store"),
+            limiter=HostLimiter(min_interval=0.0, clock=lambda: 0.0, sleeper=lambda _s: None),
+            clock=lambda: NOW,
+            sleeper=lambda _s: None,
+        )
+        return h.list_subreddit("busy", pages=2, more_while_span_under_days=1)
+
+    for status in (404, 429, 500):
+        run = read([(200, first), (status, {"message": "no"})])
+        assert len(run.posts) == 3
+        detail, failure, provider = cd.listing_outcome(run)
+        assert failure is None and provider is False, status
+        assert "a later page was not read" in detail
+    # A failing FIRST page holds no posts: still a failed listing.
+    run = read([(404, {"message": "no"})])
+    detail, failure, provider = cd.listing_outcome(run)
+    assert not run.posts and failure
 
 
 def test_a_fit_share_under_the_bar_is_weak(ccfg):
