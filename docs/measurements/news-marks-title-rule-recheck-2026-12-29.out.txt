@@ -1,0 +1,5 @@
+stories: 1220, first dated after 2026-12-21: 134, undated and left out: 0, with a model: 9
+pairs: 13, named in a title: 2, brief only: 11
+judged pairs: 13, not found now: 0, in the view but unjudged: 0
+title      subject   2 | mention   0 | wrong 0 | of 2
+brief only subject   5 | mention   6 | wrong 0 | of 11
