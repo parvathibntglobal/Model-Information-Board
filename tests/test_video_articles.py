@@ -453,7 +453,7 @@ def test_related_groups_say_what_they_share_and_never_repeat(conn):
 
 
 def test_the_live_setting_publishes_videos_rapidapi_found_first():
-    """PROPOSED 2026-12-29 (anooj). Was rapidapi_only from 2026-12-14 (#749 review)."""
+    """Live since 2026-12-29 (#868). Was rapidapi_only from 2026-12-14 (#749 review)."""
     import scripts.sync_yt_video_articles as sync_script
     assert sync_script.publish_rule() == ("rapidapi_first", ["HISTORY_COLLECTION", "KEYWORD"])
 

@@ -661,9 +661,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
      subscriptions, which would make public what a logged-in session was
      shown (condition 6 below). The lane's `feed_type` holds only a video's
      latest sighting, so `rapidapi_only` also refuses any video the Home
-     collector's tables record. **PROPOSED 2026-12-29 (anooj; for Parvathi's
-     review with the feat/publish-found-by-api PR, not in force until it
-     merges): `rapidapi_first`**, which also publishes a video the session was
+     collector's tables record. **LIVE since 2026-12-29 (anooj; approved by
+     Parvathi the same day, #868): `rapidapi_first`**, which also publishes a
+     video the session was
      shown LATER, when the lane's channel-history record of it is older than
      its first signed-in sighting. The lane knew of that video without the
      login, so publishing it makes nothing public that the login gave us. A

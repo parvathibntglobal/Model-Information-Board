@@ -1,8 +1,8 @@
 # WHICH YOUTUBE LANE VIDEOS BLOGS -> VIDEOS PUBLISHES (PROPOSED 2026-12-14, #749
 # review point 3). ONE SETTING, `publish`, read by scripts/sync_yt_video_articles.py.
 #
-# LIVE NOW: rapidapi_first (PROPOSED 2026-12-29, anooj; for Parvathi's review, not
-# in force until the PR adding it merges). Before it, from 2026-12-14:
+# LIVE NOW: rapidapi_first (since 2026-12-29, anooj; approved by Parvathi the same
+# day, #868). Before it, from 2026-12-14:
 # rapidapi_only (anooj: "RapidAPI videos only, for now"). Switching back is this
 # one line, and the next sync then withdraws what only rapidapi_first allowed.
 #

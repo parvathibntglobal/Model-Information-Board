@@ -34,7 +34,7 @@ WHICH VIDEOS ARE PUBLISHED IS ONE SETTING (#749 review, point 3): `publish` in
 contract/video_articles.yaml. `rapidapi_only`: a video whose feed type is one of
 `rapidapi_feed_types`, and never one the signed-in session was shown
 (`home_run_items`, which holds subscriptions too, and `recommendations`), whatever
-its feed type says now. `rapidapi_first` (PROPOSED 2026-12-29) also takes one the
+its feed type says now. `rapidapi_first` (live since 2026-12-29, #868) also takes one the
 session was shown, when the lane's channel-history record of it is older.
 `all_approved` drops the filter. That file says why, and which one is live.
 """
