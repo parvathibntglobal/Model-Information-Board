@@ -15,6 +15,7 @@ import {
   videoArticles,
 } from '../api'
 import { laneConfigured, listArticles } from '../ytlane/api'
+import { isGuide } from '../blogs/guideKinds'
 import { checkedRule, inRuleOrder } from '../ytlane/videoOrder'
 
 /** How many saved videos §4 shows: the large first card and five beside it. */
@@ -116,8 +117,16 @@ export function useNear() {
 /** Newest first, by `published_at`. */
 export const newest = (a, b) => String(b.published_at || '').localeCompare(String(a.published_at || ''))
 
-/** The formats about particular models: launches, pairs, field reports and costs. */
-export const MODEL_KICKERS = new Set(['Release analysis', 'Head-to-head', 'Field report', 'Cost teardown', 'Migration guide'])
+/** The essay formats about particular models: launches, pairs, field reports and costs. */
+export const MODEL_KICKERS = new Set(['Release analysis', 'Head-to-head', 'Field report', 'Cost teardown'])
 
 /** news.yaml's source groups, by what they publish. */
 export const UPDATE_GROUPS = new Set(['lab', 'release'])
+
+/**
+ * The posts the home calls essays. Migration guides, developer guides, error
+ * fixes and tutorials are listed under Blogs -> Guides only, as on the Blogs
+ * page itself (blogs/guideKinds.js is the one definition; anooj, 2026-12-29).
+ * A copy, so a caller may sort it.
+ */
+export const essaysOnly = (posts) => posts.filter((p) => !isGuide(p))

@@ -16,7 +16,7 @@ import { Link } from 'react-router-dom'
 import { modelPagePath } from '../catalog/format'
 import { comparePath } from '../compare/path'
 import { popularPairs } from '../compare/facts'
-import { MODEL_KICKERS, UPDATE_GROUPS, newest, useNear, useRead } from './data'
+import { MODEL_KICKERS, UPDATE_GROUPS, essaysOnly, newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 import { HeadlineList, headlines } from './Today'
 import { KP_SECTION } from './kitepulse'
@@ -363,7 +363,9 @@ function Updates({ near }) {
 
 function ModelEssays({ near }) {
   const r = useRead('blogs', near)
-  const posts = r.data?.posts?.filter((p) => MODEL_KICKERS.has(p.kicker)).sort(newest).slice(0, 4)
+  const posts = r.data?.posts
+    ? essaysOnly(r.data.posts).filter((p) => MODEL_KICKERS.has(p.kicker)).sort(newest).slice(0, 4)
+    : null
   return (
     <div>
       <h3 className="mb-colhead">Essays on models <small>launches, head-to-heads, field reports</small></h3>
