@@ -11,12 +11,12 @@ this module reads only its own table (tests/test_yt_lane_never_reaches_the_deplo
 
 WHICH ARTICLES THE LANE OFFERS (#749 review, point 3). The sync offers ONE
 article per video, the newest approved one, for the videos one setting allows
-(`publish` in `contract/video_articles.yaml`). Live now: `rapidapi_only`, videos
-the lane found through RapidAPI (channel history, keyword search), never one the
-signed-in YouTube session was shown on Home, in "New to you" or in
-subscriptions: publishing those would make public what a logged-in session was
-shown, which the fifth exception's condition 6 is there to prevent. The script
-applies that; `sync()` only sees what it was offered.
+(`publish` in `contract/video_articles.yaml`, which says which value is live):
+videos the lane found through RapidAPI (channel history, keyword search), not ones
+it knows only because the signed-in YouTube session was shown them on Home, in
+"New to you" or in subscriptions. Publishing those would make public what a
+logged-in session was shown, which the fifth exception's condition 6 is there to
+prevent. The script applies that; `sync()` only sees what it was offered.
 
 WHAT `sync()` DOES WITH ONE RUN'S ANSWER FROM THE LANE (`withdrawn_reason` in
 brackets):

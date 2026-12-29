@@ -31,10 +31,12 @@ ONLY CAPTION ARTICLES (`source = 'srt'`). The lane's feed topic articles
 browser-feed posts, which CLAUDE.md's fifth exception keeps on one machine.
 
 WHICH VIDEOS ARE PUBLISHED IS ONE SETTING (#749 review, point 3): `publish` in
-contract/video_articles.yaml. Today it is `rapidapi_only`: a video whose feed type
-is one of `rapidapi_feed_types`, and never one the signed-in session's Home
-collector recorded (`home_run_items`, `recommendations`), whatever its feed type
-says now. `all_approved` drops that filter. That file says why.
+contract/video_articles.yaml. `rapidapi_only`: a video whose feed type is one of
+`rapidapi_feed_types`, and never one the signed-in session was shown
+(`home_run_items`, which holds subscriptions too, and `recommendations`), whatever
+its feed type says now. `rapidapi_first` (PROPOSED 2026-12-29) also takes one the
+session was shown, when the lane's channel-history record of it is older.
+`all_approved` drops the filter. That file says why, and which one is live.
 """
 
 from __future__ import annotations
@@ -60,6 +62,9 @@ CONTRACT = ROOT / "contract" / "video_articles.yaml"
 #: readers' list picks it (youtube_lane/src/api/routes/user_articles.py, DISTINCT ON),
 #: among videos the sync publishes. The video filter sits in WHERE, before
 #: DISTINCT ON picks, so it decides which VIDEOS are offered, never which article.
+#: The last OR is rapidapi_first: a missing date makes the comparison NULL, which is
+#: not true, so a video with no dated RapidAPI record is refused (rule 6). LEAST
+#: skips a NULL, so one of the two tables alone is enough to date the sighting.
 LANE_APPROVED = """
 SELECT DISTINCT ON (va.yt_video_id)
        va.article_id, va.yt_video_id, va.title, va.summary, va.body,
@@ -83,8 +88,16 @@ SELECT DISTINCT ON (va.yt_video_id)
  WHERE va.status = 'completed' AND va.source = 'srt'
    AND (%(all_approved)s OR (
         v.feed_type = ANY(%(feed_types)s)
-        AND NOT EXISTS (SELECT 1 FROM home_run_items h WHERE h.yt_video_id = va.yt_video_id)
-        AND NOT EXISTS (SELECT 1 FROM recommendations r WHERE r.yt_video_id = va.yt_video_id)))
+        AND ((NOT EXISTS (SELECT 1 FROM home_run_items h WHERE h.yt_video_id = va.yt_video_id)
+              AND NOT EXISTS (SELECT 1 FROM recommendations r
+                               WHERE r.yt_video_id = va.yt_video_id))
+             OR (%(rapidapi_first)s
+                 AND (SELECT min(c.collected_at) FROM channel_history_run_items c
+                       WHERE c.yt_video_id = va.yt_video_id)
+                   < LEAST((SELECT min(h.collected_at) FROM home_run_items h
+                             WHERE h.yt_video_id = va.yt_video_id),
+                           (SELECT min(r.discovered_at) FROM recommendations r
+                             WHERE r.yt_video_id = va.yt_video_id))))))
  ORDER BY va.yt_video_id, va.updated_at DESC, va.article_id DESC
 """
 
@@ -131,7 +144,7 @@ def _environment_from_repo_env() -> None:
         os.environ["ENVIRONMENT"] = value
 
 
-PUBLISH_MODES = ("rapidapi_only", "all_approved")
+PUBLISH_MODES = ("rapidapi_only", "rapidapi_first", "all_approved")
 
 
 def publish_rule(path: pathlib.Path = CONTRACT) -> tuple[str, list[str]]:
@@ -179,6 +192,7 @@ def read_lane(conn, mode: str, feed_types: list[str]) -> tuple[list[dict], dict[
     minimum = scored_high_min()
     approved = []
     for r in conn.execute(LANE_APPROVED, {"all_approved": mode == "all_approved",
+                                          "rapidapi_first": mode == "rapidapi_first",
                                           "feed_types": feed_types}):
         approved.append({
             "article_id": r[0], "yt_video_id": r[1], "title": (r[2] or "").strip(),
@@ -239,8 +253,12 @@ def main(argv: list[str] | None = None) -> int:
     mode, feed_types = publish_rule()
     with psycopg.connect(_lane_dsn(), options="-c default_transaction_read_only=on") as lane:
         approved, status = read_lane(lane, mode, feed_types)
-    which = (f"RapidAPI videos only: {', '.join(feed_types)}, never seen on Home"
-             if mode == "rapidapi_only" else "every approved video")
+    which = {
+        "rapidapi_only": f"RapidAPI videos only: {', '.join(feed_types)}, never seen signed in",
+        "rapidapi_first": f"RapidAPI videos: {', '.join(feed_types)}, never seen signed in "
+                          "or found by channel history before that",
+        "all_approved": "every approved video",
+    }[mode]
     print(f"publish: {mode} ({which})")
     print(f"lane: {len(approved)} approved caption articles offered, "
           f"{len(status)} articles in all")

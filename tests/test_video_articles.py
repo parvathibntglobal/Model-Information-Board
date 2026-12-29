@@ -22,6 +22,7 @@ MIGRATIONS = [ROOT / "contract" / "migrations" / name for name in (
     "20261222T1600_yt_video_article_scored_high.sql")]
 T0 = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+T2 = datetime(2026, 12, 14, 11, 0, tzinfo=UTC)
 
 
 def art(aid=1, vid="abcdefghijk", **over) -> dict:
@@ -451,10 +452,10 @@ def test_related_groups_say_what_they_share_and_never_repeat(conn):
 # ------------------------------------------------------------------ script
 
 
-def test_the_live_setting_publishes_only_rapidapi_videos():
-    """#749 review point 3: anooj, 2026-12-14, "RapidAPI videos only, for now"."""
+def test_the_live_setting_publishes_videos_rapidapi_found_first():
+    """PROPOSED 2026-12-29 (anooj). Was rapidapi_only from 2026-12-14 (#749 review)."""
     import scripts.sync_yt_video_articles as sync_script
-    assert sync_script.publish_rule() == ("rapidapi_only", ["HISTORY_COLLECTION", "KEYWORD"])
+    assert sync_script.publish_rule() == ("rapidapi_first", ["HISTORY_COLLECTION", "KEYWORD"])
 
 
 _TYPES = "rapidapi_feed_types: [HISTORY_COLLECTION, KEYWORD]\n"
@@ -486,11 +487,69 @@ def test_switching_is_one_setting(tmp_path, monkeypatch):
     assert sync_script.publish_rule(f)[0] == "all_approved"
 
 
-def test_the_lane_query_filters_only_under_rapidapi_only():
-    """The filter is one boolean in one query, so the two modes cannot drift."""
+#: The lane's columns the query reads, and no others.
+_LANE_TABLES = """
+CREATE TABLE videos (yt_video_id text, yt_channel_id text, thumbnail_url text,
+    published_at timestamptz, feed_type text, importance_breakdown jsonb,
+    importance_score float);
+CREATE TABLE video_articles (article_id int, yt_video_id text, title text, summary text,
+    body text, key_takeaways jsonb, tags jsonb, updated_at timestamptz, status text,
+    source text);
+CREATE TABLE channels (yt_channel_id text, name text);
+CREATE TABLE video_texts (yt_video_id text, categories_csv text);
+CREATE TABLE system_topics (id int, name text, sort_order int, active boolean);
+CREATE TABLE video_system_topic_mappings (yt_video_id text, system_topic_id int);
+CREATE TABLE home_run_items (yt_video_id text, collected_at timestamptz);
+CREATE TABLE recommendations (yt_video_id text, discovered_at timestamptz);
+CREATE TABLE channel_history_run_items (yt_video_id text, collected_at timestamptz);
+"""
+
+#: name: (feed type, channel-history records, home_run_items, recommendations)
+_VIDEOS = {
+    "never_home": ("HISTORY_COLLECTION", [T0], [], []),
+    "keyword_never_home": ("KEYWORD", [], [], []),
+    "api_first": ("HISTORY_COLLECTION", [T0], [T1], [T1]),
+    "keyword_api_first": ("KEYWORD", [T0], [T1], []),
+    # one Home table is enough to date a sighting
+    "api_first_one_table": ("HISTORY_COLLECTION", [T0], [], [T1]),
+    "home_first": ("HISTORY_COLLECTION", [T1], [T0], [T0]),
+    # listed again after Home: the first sighting on each side is what counts
+    "home_first_seen_again": ("HISTORY_COLLECTION", [T1], [T0, T2], [T2]),
+    "home_first_in_one_table": ("HISTORY_COLLECTION", [T1], [T2], [T0]),
+    "same_moment": ("HISTORY_COLLECTION", [T0], [T0], []),
+    "keyword_no_dated_record": ("KEYWORD", [], [T1], [T1]),
+    # the feed type is still required, whatever the order says
+    "home_type": ("HOME", [T0], [T1], [T1]),
+    "subscription_type": ("SUBSCRIPTION", [T0], [], []),
+}
+_ONLY = {"never_home", "keyword_never_home"}
+_FIRST = _ONLY | {"api_first", "keyword_api_first", "api_first_one_table"}
+
+
+@pytest.mark.parametrize(("mode", "offered"), [
+    ("rapidapi_only", _ONLY), ("rapidapi_first", _FIRST), ("all_approved", set(_VIDEOS))])
+def test_which_videos_each_mode_offers(test_dsn, mode, offered):
+    """The real query on a real database: the order of the sightings decides, and a
+    missing date never counts as first."""
     import scripts.sync_yt_video_articles as sync_script
-    q = sync_script.LANE_APPROVED
-    assert "%(all_approved)s OR (" in q and "home_run_items" in q and "recommendations" in q
+    with psycopg.connect(test_dsn, connect_timeout=10) as c:
+        c.execute("DROP SCHEMA IF EXISTS public CASCADE")
+        c.execute("CREATE SCHEMA public")
+        c.execute(_LANE_TABLES)
+        for i, (vid, (feed, history, home, recs)) in enumerate(_VIDEOS.items()):
+            c.execute("INSERT INTO videos (yt_video_id, feed_type) VALUES (%s, %s)", (vid, feed))
+            c.execute("INSERT INTO video_articles (article_id, yt_video_id, title, body,"
+                      " updated_at, status, source) VALUES (%s, %s, 'T', 'B', %s,"
+                      " 'completed', 'srt')", (i, vid, T0))
+            for t in history:
+                c.execute("INSERT INTO channel_history_run_items VALUES (%s, %s)", (vid, t))
+            for t in home:
+                c.execute("INSERT INTO home_run_items VALUES (%s, %s)", (vid, t))
+            for t in recs:
+                c.execute("INSERT INTO recommendations VALUES (%s, %s)", (vid, t))
+        approved, _ = sync_script.read_lane(c, mode, ["HISTORY_COLLECTION", "KEYWORD"])
+        c.rollback()
+    assert {a["yt_video_id"] for a in approved} == offered
 
 
 def test_withdraw_needs_a_reason_on_the_command_line(monkeypatch):
