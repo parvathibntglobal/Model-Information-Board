@@ -928,7 +928,12 @@ def test_a_failed_later_page_keeps_the_first_page_as_a_listing(tmp_path, reddit_
 
         def answer(request):
             calls.append(request)
-            status, body = answers[min(len(calls), len(answers)) - 1]
+            got = answers[min(len(calls), len(answers)) - 1]
+            if isinstance(got, Exception):
+                raise got
+            status, body = got
+            if isinstance(body, bytes):
+                return httpx.Response(status, content=body)
             return httpx.Response(status, json=body)
 
         h = reddit.RedditHarvester(
@@ -950,6 +955,27 @@ def test_a_failed_later_page_keeps_the_first_page_as_a_listing(tmp_path, reddit_
     run = read([(404, {"message": "no"})])
     detail, failure, provider = cd.listing_outcome(run)
     assert not run.posts and failure
+
+    # #869: a later page that RAISES (no answer with a status) keeps the first page too.
+    from collect.industry_ai import harvest as hv
+
+    raised = (
+        httpx.ReadTimeout("slow"),
+        httpx.ConnectError("dropped"),
+        (200, b"<html>not json</html>"),
+    )
+    for second in raised:
+        run = read([(200, first), second])
+        assert len(run.posts) == 3 and run.pages_fetched == 2, second
+        detail, failure, provider = cd.listing_outcome(run)
+        assert failure is None and "a later page was not read" in detail, second
+        # AI Watch reads the same run: its posts are kept, the read is still an error
+        # and the provider is counted as failing (it gave no answer).
+        assert hv.failure_of(run) and hv.provider_failed(run), second
+    # A FIRST page that raises still raises: there is nothing to keep.
+    for second in raised:
+        with pytest.raises((httpx.TransportError, ValueError)):
+            read([second])
 
 
 def test_a_fit_share_under_the_bar_is_weak(ccfg):
