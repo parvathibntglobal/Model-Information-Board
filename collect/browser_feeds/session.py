@@ -87,6 +87,24 @@ def _refused(record: dict[str, Any]) -> None:
 
 _STOPPED = {False: "PAUSED", True: "SWITCHED OFF (the platform objected)"}
 
+#: Chrome's own words for a machine with no network. ONLY this one: a name that
+#: does not resolve, a reset or a timeout can be one site's doing and still stops.
+NO_INTERNET = "net::ERR_INTERNET_DISCONNECTED"
+#: The outcome of a session the network left under: recorded, and it uses one of
+#: the day's sessions, but the platform is not paused and nothing counts toward a
+#: halt. The check before a session (online.py) catches most; this is the rest.
+OFFLINE = "offline"
+
+
+def _failure(exc: Exception) -> str:
+    return OFFLINE if NO_INTERNET in str(exc) else "error"
+
+
+def _end_line(outcome: str, objected: bool, stop_reason: str) -> str:
+    if outcome == OFFLINE:
+        return f"NO INTERNET during the session, not paused: {stop_reason}"
+    return f"{_STOPPED[objected]}: {stop_reason}"
+
 
 def _stop(cfg: Config, st, record: dict[str, Any], hit, outcome: str, ended: datetime) -> bool:
     """Pause the platform, or switch it off when the platform objected. True if off."""
@@ -385,7 +403,7 @@ def run(
         except _Refused as exc:
             outcome, stop_reason = "refused", str(exc)
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
-            outcome = "error"
+            outcome = _failure(exc)
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
             # THE PAGE KEPT IS THE PAGE AT THE STOP (2026-12-16): it was the copy taken
             # straight after load, so a tab that vanished during the reading pause left
@@ -438,7 +456,7 @@ def run(
         page_gz = gzip.compress(last_html.encode("utf-8"), mtime=0)
         _keep(root, record, "page", ".page.html.gz", page_gz)
     st.sessions[-1]["outcome"] = outcome
-    objected = outcome != "ok" and _stop(cfg, st, record, hit, outcome, ended)
+    objected = outcome not in ("ok", OFFLINE) and _stop(cfg, st, record, hit, outcome, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
     for other in duplicates_changed:  # an earlier session whose post lost a duplicate group
@@ -475,7 +493,7 @@ def run(
         print(f"  open it in the account's own Chrome: browser_feeds.py hand {plat.key}")
         print(f"  ({page_path})")
     if stop_reason:
-        print(f"  {_STOPPED[objected]}: {stop_reason}")
+        print(f"  {_end_line(outcome, objected, stop_reason)}")
     return record
 
 
@@ -641,7 +659,7 @@ def capture(
         except _Refused as exc:
             outcome, stop_reason = "refused", str(exc)
         except Exception as exc:  # noqa: BLE001 - any failure is recorded and pauses
-            outcome = "error"
+            outcome = _failure(exc)
             stop_reason = f"error: {type(exc).__name__}: {exc}"[:500]
             # The page at the stop, kept APART from `pages` (#771 review): `pages` is the
             # feed as scrolled, for a parser to be written from, and an error page
@@ -662,7 +680,7 @@ def capture(
     if pages or stop_page is not None:
         _keep(root, record, "capture", ".capture.json.gz", _capture_file(pages, stop_page, kept))
     st.sessions[-1]["outcome"] = outcome
-    objected = outcome != "captured" and _stop(cfg, st, record, hit, outcome, ended)
+    objected = outcome not in ("captured", OFFLINE) and _stop(cfg, st, record, hit, outcome, ended)
     save_state(plat.key, root, st)
     path = write_session_record(root, record)
     print(
@@ -671,7 +689,7 @@ def capture(
         f"{len(kept)} data responses from the feed's site -> {path}"
     )
     if stop_reason:
-        print(f"  {_STOPPED[objected]}: {stop_reason}")
+        print(f"  {_end_line(outcome, objected, stop_reason)}")
     return record
 
 

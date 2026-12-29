@@ -3223,6 +3223,7 @@ def test_run_and_capture_exit_with_the_session_s_code(tmp_path, monkeypatch, cmd
     monkeypatch.setattr(script, "data_dir", lambda: tmp_path)
     monkeypatch.setattr(script, "_platform", lambda cfg, key: key)
     monkeypatch.setattr(script.session, cmd, lambda *a, **k: record)
+    monkeypatch.setattr(script, "no_internet", lambda *a, **k: False)
     # No record: the guard is asked why, at the session's own `now` (tested below).
     monkeypatch.setattr(script, "refusal_exit_code",
                         lambda *a, **k: calls.append(f"why:{k['command']}") or 2)

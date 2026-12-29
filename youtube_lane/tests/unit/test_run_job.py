@@ -173,6 +173,30 @@ def test_a_job_that_does_not_open_the_browser_is_judged_by_its_answer():
     assert run_job.run(["keywords"], lambda j: {"ok": False, "error": "x"}) == (1, True)
 
 
+# No internet (2026-12-29): the board's check, with the feeds' own hosts and wait.
+
+
+@pytest.mark.parametrize("up", [True, False])
+def test_the_internet_check_uses_the_feeds_own_settings(monkeypatch, capsys, up):
+    import yaml
+
+    monkeypatch.syspath_prepend(str(LANE.parent))
+    from collect.browser_feeds import online
+
+    asked = []
+    monkeypatch.setattr(online, "wait_until_online", lambda *a: asked.append(a) or up)
+    assert run_job.internet_check() is up
+    contract = LANE.parent / "contract" / "browser_feeds.yaml"
+    network = yaml.safe_load(contract.read_text(encoding="utf-8"))["network"]
+    assert asked == [(tuple(network["hosts"]), network["wait_seconds"])]
+    assert ("NO INTERNET" in capsys.readouterr().out) is (not up)
+
+
+def test_no_internet_has_the_feeds_exit_code():
+    feeds = (LANE.parent / "scripts" / "browser_feeds.py").read_text(encoding="utf-8")
+    assert f"EXIT_OFFLINE = {run_job.EXIT_OFFLINE} " in feeds
+
+
 # The publish step after each run (#807 review): its result is recorded and
 # printed, so a sync that fails every run shows in Admin, not only in a log.
 
