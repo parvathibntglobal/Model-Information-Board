@@ -217,7 +217,7 @@ def take_turns(due: list[DueModel], group_of: dict[str, str],
 _SAFE_FIELDS = (
     "status", "documents_appended", "harvest_arms_errored", "harvest_http_errors",
     "threads_read", "claims_verified", "claims_stored", "threads_unreadable_here",
-    "extract_skipped", "model_kind", "arxiv_queries_throttled",
+    "extract_skipped", "model_kind", "arxiv_queries_unanswered",
     # E6, counted (#608 review): counts only, no host. Without them a run that
     # sent every document back to `unvetted` looks like any other night.
     "e6_rejected", "e6_unvetted",
@@ -549,13 +549,15 @@ def summarise_runs(records: list[dict]) -> str:
         total = sum(int(r.get("threads_read") or 0) for r in records)
         lines += ["", f"Media models: {len(media)} of {len(records)} run(s), "
                   f"{read} of {total} thread(s) read."]
-    # THROTTLED, NOT FAILED (#602): a rate-limited arm is `skipped`, so the run
-    # stays green - and this line is what keeps the gap from going quiet.
-    throttled = [r for r in records if r.get("arxiv_queries_throttled")]
-    if throttled:
-        lines += ["", f"arXiv throttled (HTTP 429) on {len(throttled)} of {len(records)} "
-                  f"run(s): {sum(int(r['arxiv_queries_throttled']) for r in throttled)} "
-                  "query(ies) not run. Not a failure; the next fetch asks again."]
+    # TOO BUSY, NOT FAILED (#602; timeouts since 2026-12-29): the arm is `throttled`,
+    # so the run stays green - and this line is what keeps the gap from going quiet.
+    # A gap on every run of a night, night after night, is arXiv refusing us.
+    unanswered = [r for r in records if r.get("arxiv_queries_unanswered")]
+    if unanswered:
+        lines += ["", f"arXiv too busy to answer (a timeout or HTTP 429) on "
+                  f"{len(unanswered)} of {len(records)} run(s): "
+                  f"{sum(int(r['arxiv_queries_unanswered']) for r in unanswered)} "
+                  "query(ies) not answered. Not a failure; the next fetch asks again."]
     collect_only = sum(1 for r in records if r.get("extract_skipped"))
     if collect_only:
         lines += ["", f"{collect_only} of {len(records)} ran collect-only "

@@ -71,13 +71,21 @@ def test_a_timeout_is_retried_and_named_by_its_kind():
     assert run.failures == ["ReadTimeout"] and run.retried == 1 and run.http_errors == 1
 
 
-def test_the_stage_says_which_kind_of_failure(monkeypatch):
+def _stage(monkeypatch, *answers):
+    """Run the arXiv stage with one answer per query: a failure, or a list of papers.
+    Returns (final status, its fields, what it put on the run's record)."""
     import scripts.fetch_model as fm
+
+    left = list(answers)
 
     class Harvester:
         def harvest(self, query, terms=None, *, max_fetch=None):
+            answer = left.pop(0)
+            if isinstance(answer, list):
+                return SimpleNamespace(papers=answer, stored=[], http_errors=0,
+                                       failures=[], retried=0)
             return SimpleNamespace(papers=[], stored=[], http_errors=1,
-                                   failures=["HTTP 503"], retried=1)
+                                   failures=[answer], retried=1)
 
         def write_documents(self, conn, run, retrieval_provenance):
             return SimpleNamespace(inserted=0)
@@ -85,12 +93,59 @@ def test_the_stage_says_which_kind_of_failure(monkeypatch):
     monkeypatch.setattr(fm, "_gated_harvester", lambda *a, **k: (Harvester(), None))
     monkeypatch.setattr(fm, "build_client", lambda **k: None)
     monkeypatch.setattr(fm, "RawStore", lambda *a, **k: None)
-    stages = []
-    prog = SimpleNamespace(stage=lambda *a, **k: stages.append((a, k)))
-    fm.harvest_arxiv(SimpleNamespace(commit=lambda: None), prog, ["A", "B"], max_queries=2)
-    final = stages[-1][1]
+    stages, record = [], {}
+    prog = SimpleNamespace(stage=lambda *a, **k: stages.append((a, k)),
+                           record_summary=lambda **k: record.update(k))
+    names = [f"name {i}" for i in range(len(answers))]
+    fm.harvest_arxiv(SimpleNamespace(commit=lambda: None), prog, names, max_queries=len(names))
+    return stages[-1][0][2], stages[-1][1], record
+
+
+def test_the_stage_says_which_kind_of_failure(monkeypatch):
+    status, final, record = _stage(monkeypatch, "HTTP 503", "HTTP 503")
+    assert status == "error" and record == {}
     assert final["failures"] == ["HTTP 503", "HTTP 503"] and final["retried"] == 2
     assert "2 request(s) failed (HTTP 503 x2); 2 retried" in final["detail"]
+
+
+def test_a_timeout_beside_a_429_is_arxiv_too_busy_not_an_error(monkeypatch):
+    # The 27 Dec 2026 run: one query timed out, the next got 429, and the timeout
+    # alone made the whole model run `error`.
+    status, final, record = _stage(monkeypatch, "ReadTimeout", "HTTP 429")
+    assert status == "throttled"
+    assert record == {"arxiv_queries_unanswered": 2}
+    assert "2 of 2 query(ies) not answered by arXiv" in final["detail"]
+    assert final["failures"] == ["ReadTimeout", "HTTP 429"]
+
+
+def test_only_timeouts_are_too_busy_as_well(monkeypatch):
+    status, _, record = _stage(monkeypatch, "ReadTimeout", "ReadTimeout")
+    assert status == "throttled" and record == {"arxiv_queries_unanswered": 2}
+
+
+def test_any_other_failure_beside_a_timeout_is_still_an_error(monkeypatch):
+    # A refusal, a server error, or a connection that never opened (maybe ours).
+    for other in ("HTTP 403", "HTTP 503", "ConnectError", "ConnectTimeout", "not parseable Atom"):
+        status, _, record = _stage(monkeypatch, "ReadTimeout", other)
+        assert status == "error", other
+        assert record == {"arxiv_queries_unanswered": 1}, other
+
+
+def test_a_timeout_beside_an_answer_is_ok_and_still_counted(monkeypatch):
+    status, final, record = _stage(monkeypatch, ["a paper"], "ReadTimeout")
+    assert status == "ok" and record == {"arxiv_queries_unanswered": 1}
+    assert "1 of 2 query(ies) not answered by arXiv" in final["detail"]
+
+
+def test_the_nightly_summary_counts_what_arxiv_did_not_answer():
+    from judge.scheduler import _SAFE_FIELDS, summarise_runs
+
+    assert "arxiv_queries_unanswered" in _SAFE_FIELDS
+    ok = {"model": "A", "status": "ok"}
+    text = summarise_runs([{**ok, "arxiv_queries_unanswered": 2}, ok])
+    assert ("arXiv too busy to answer (a timeout or HTTP 429) on 1 of 2 run(s): "
+            "2 query(ies) not answered. Not a failure") in text
+    assert "arXiv" not in summarise_runs([ok, ok])
 
 
 def test_retry_after_as_an_http_date_is_honoured_or_left_to_another_night():
