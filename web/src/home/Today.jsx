@@ -12,7 +12,7 @@ import { Link } from 'react-router-dom'
 import { AnalysisCard, AnalysisItem, KIND_COLOUR } from '../news/hubParts'
 import { headlinePath } from '../news/hubParts'
 import { KitePulseTag } from '../components/KitePulseNote'
-import { newest, useNear, useRead } from './data'
+import { essaysOnly, newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 
 const SHELF = 6
@@ -129,15 +129,16 @@ function Industries({ near }) {
 function Essays({ near }) {
   const [tab, setTab] = useState('all')
   const r = useRead('blogs', near)
-  // The latest uploads, whatever their format (anooj, 2026-12-14).
+  // The latest essays. Guides, tutorials and error fixes are listed under Guides
+  // only (anooj, 2026-12-29; blogs/guideKinds.js).
   const posts = r.data?.posts
-    ? [...r.data.posts].sort(newest).slice(0, SHELF)
+    ? essaysOnly(r.data.posts).sort(newest).slice(0, SHELF)
     : null
   return (
     <div>
       <div className="mib-tabs mb-shelf__tabs">
         <div className="mib-tabs__list" role="tablist" aria-label="Essays">
-          {[['all', 'Essays and guides'], ['industry', 'AI in industries']].map(([k, label], i) => (
+          {[['all', 'Essays'], ['industry', 'AI in industries']].map(([k, label], i) => (
             <button key={k} type="button" role="tab" className="mib-tab" id={`et-${k}`} aria-controls={`ep-${k}`}
                     aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}>
               <span className="mib-tab__num">0{i + 1}</span><span className="mib-tab__label">{label}</span>
