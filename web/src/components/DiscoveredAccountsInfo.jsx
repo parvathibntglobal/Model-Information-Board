@@ -271,14 +271,14 @@ function Communities({ c }) {
         </p>
       </Card>
 
-      <Card n="S3" title="What is read" lead="An order and a sample, never everything found. Only communities first found in this run are picked; older unread ones wait.">
+      <Card n="S3" title="What is read" lead="An order and a sample, never everything found. Only communities this run's search found, new or found again, are picked; older unread ones wait unless the backlog is read too (below).">
         <Settings items={[
           ['Read in order, tiers', tierList(r.read_tiers)],
           ['Drawn at random, tiers', tierList(r.sample_tiers)],
           ['Share of reads drawn at random', pct(r.sample_share)],
           ['Older unread communities read too', r.read_backlog ? 'yes' : 'no'],
           ['Communities read, most a run', r.max_per_run],
-          ['Pages of new posts a community', r.pages],
+          ['Pages of new posts a community', r.pages > 1 ? `1, or up to ${r.pages} while its posts span under ${r.more_pages_while_span_under_days} day${r.more_pages_while_span_under_days === 1 ? '' : 's'}` : 1],
           ['A read community is read again after', `${r.recheck_days} days`],
         ]} />
       </Card>
@@ -289,6 +289,7 @@ function Communities({ c }) {
         <Settings items={[
           ['Too quiet: fewer posts on the page than', g.min_posts],
           ['Inactive: fewer posts a week than', g.min_posts_per_week],
+          ['No recent post: its newest post older than', `${g.max_newest_post_days} days (a listing with no dates is left alone)`],
           ['Junk share above', `${pct(g.max_junk_share)} (at least ${g.min_flagged_posts} posts)`],
           ['Removed posts share above', pct(g.max_removed_share)],
           ['One voice: its top 3 authors above', `${pct(g.max_one_voice_share)} (from ${g.one_voice_min_posts} posts)`],
@@ -325,6 +326,7 @@ function Communities({ c }) {
           ['Engagement read on posts at least', `${lb.min_age_hours} hours old`],
           ['Link dump: links above', pct(lb.link_dump_share)],
           ['Not English: English posts under', pct(lb.listing_english_below)],
+          ['…judged on posts of at least', `${lb.english_min_words} words`],
           ['New community: younger than', `${lb.new_community_days} days`],
           ['Audit list: set-asides drawn at random each run, per step', c.audit.per_step],
         ]} />

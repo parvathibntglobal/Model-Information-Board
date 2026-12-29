@@ -830,7 +830,8 @@ class RedditHarvester:
         return run
 
     def list_subreddit(
-        self, subreddit: str, *, pages: int, sort: str = LISTING_SORT
+        self, subreddit: str, *, pages: int, sort: str = LISTING_SORT,
+        more_while_span_under_days: float | None = None,
     ) -> RedditRun:
         """Page a subreddit listing, storing each page before anything is sieved.
 
@@ -845,6 +846,12 @@ class RedditHarvester:
         means the opposite: OUR page limit stopped us with posts still available,
         which is the recency cut and the denominator above.
 
+        `more_while_span_under_days`, when given, asks a further page only while the
+        posts read so far span under that many days (community discovery, #861: a
+        busy community's 25 newest posts can cover a few hours). Enough span stops
+        it, recorded as `result-ceiling` like any page limit, and the query key
+        names the rule. None (AI Watch) reads every page up to `pages`.
+
         QUOTA IS NOT `truncated_by`. `harvest_run_truncated_ck` has no `'quota'`
         value, so an exhausted monthly quota is recorded on `quota_exhausted` and
         the gap is named in the sweep report. `rate-limit` would be wrong and
@@ -852,8 +859,10 @@ class RedditHarvester:
         and a scheduler told the first when the second is true spends the
         exhausted quota discovering it. Proposed as a sixth value in PR #161.
         """
-        run = RedditRun(query=f"subreddit:{subreddit} sort:{sort} pages:{pages}",
-                        sort=sort, started_at=self._clock())
+        query = f"subreddit:{subreddit} sort:{sort} pages:{pages}"
+        if more_while_span_under_days is not None:
+            query += f" more_while_span_under:{more_while_span_under_days:g}d"
+        run = RedditRun(query=query, sort=sort, started_at=self._clock())
         cursor: str | None = None
 
         for page in range(1, pages + 1):
@@ -899,6 +908,10 @@ class RedditHarvester:
 
             if not items or not cursor:
                 run.exhausted = True
+                break
+            if (more_while_span_under_days is not None and page < pages
+                    and _span_days(run.posts) >= more_while_span_under_days):
+                run.truncated_by = "result-ceiling"
                 break
         else:
             # Our page budget ran out first. THE RECENCY CUT, recorded.
@@ -1182,6 +1195,12 @@ def _quota_sink(fetch: ThreadFetch):
             fetch.backoff_seconds = value
 
     return _Sink()
+
+
+def _span_days(posts: list[RedditPost]) -> float:
+    """Days from the oldest to the newest dated post; 0 with fewer than two dates."""
+    dates = [p.created_utc for p in posts if p.created_utc is not None]
+    return (max(dates) - min(dates)) / 86400 if len(dates) > 1 else 0.0
 
 
 def _admit(items: list[dict[str, Any]], run: RedditRun) -> list[RedditPost]:

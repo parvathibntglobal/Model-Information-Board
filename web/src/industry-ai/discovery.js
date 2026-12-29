@@ -72,6 +72,7 @@ export const COMMUNITY_REASON_WORDS = {
   junk_share: 'too many junk posts', removed_share: 'too many removed posts',
   one_voice: 'mostly one voice', product_showcase: 'mostly product showcases',
   too_quiet: 'too few posts', inactive: 'too few posts a week',
+  no_recent_post: 'its newest post is too old',
   few_industry_posts: 'too few AI posts name one industry', few_industry_authors: 'too few authors of those posts',
   few_industry_days: 'those posts on too few days', no_one_industry: 'no one industry leads',
   weak_industry_fit: 'too few of its AI posts name the industry', ai_share_below_bar: 'too little AI in its posts',

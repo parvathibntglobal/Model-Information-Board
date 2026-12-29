@@ -450,7 +450,10 @@ def communities_view(conn) -> dict[str, Any]:
         "subscriber_floor": ccfg["s2"]["subscriber_floor"],
         "tier1_subscriber_floor": ccfg["s2"]["tier1_subscriber_floor"],
         "very_large_at": ccfg["s2"]["very_large_at"],
-        "industries": [{"key": d, "name": names.get(d, d)} for d in ccfg["keywords"]],
+        # The keywords' industries, then those a person may file under and no keyword
+        # searches (`file_only_industries`: Personal & everyday life, Parvathi 2026-12-25).
+        "industries": [{"key": d, "name": names.get(d, d)}
+                       for d in [*ccfg["keywords"], *ccfg["file_only_industries"]]],
         "communities": out,
     }
 
@@ -494,7 +497,9 @@ def decide_community(conn, *, name: str, action: str, by: str, reason: str | Non
     the reads take only candidates and set-asides.
 
     verify   becomes verified; `industry` files it under another of the community
-             contract's industries. Its list (A or B) stays, so its grade does too.
+             contract's industries, or one of its `file_only_industries` (people using
+             AI on themselves: Personal & everyday life, Parvathi 2026-12-25). Its list
+             (A or B) stays, so its grade does too.
     reject   needs a reason; it is never read or put on To review again.
     audit_keep / audit_agree  of a set-aside on the audit list only: "a genuine
              community" or "rightly set aside". Recorded; moves nothing.
@@ -539,7 +544,7 @@ def decide_community(conn, *, name: str, action: str, by: str, reason: str | Non
     filed = row[1]
     if industry and industry != row[1]:
         ccfg = yaml.safe_load(COMMUNITY_CONTRACT.read_text(encoding="utf-8"))
-        if industry not in ccfg["keywords"]:
+        if industry not in ccfg["keywords"] and industry not in ccfg["file_only_industries"]:
             raise DecisionRefused(f"{industry!r} is not one of the community industries")
         filed = industry
     conn.execute("UPDATE iai_community SET status = 'verified', industry = %s "

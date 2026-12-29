@@ -17,7 +17,8 @@ import { COMMUNITY_LABEL_WORDS, COMMUNITY_REASON_WORDS, GRADE_WORDS, TIER_WORDS,
  * the gates (S5) and get a grade (S6): A and B go to To review, C and D are set aside.
  *
  * A person verifies or rejects each community on To review (2026-12-23), and may file
- * it under another industry; a rejection needs its reason. Every figure is a count; a
+ * it under another industry; a rejection needs its reason. People using AI on themselves
+ * go under Personal & everyday life only (Parvathi, 2026-12-25; `file_only_industries`). Every figure is a count; a
  * community whose posts were not read shows its listing as "not read yet", never as 0.
  *
  * WIRED to GET /admin/discovered-communities (judge/industry_ai/discovery_view.py
@@ -317,7 +318,9 @@ export default function DiscoveredCommunities() {
           A community here is added to no list, AI Watch&apos;s included. Code sets aside private, adult, non-English,
           small and junk-named ones from the search details, reads tier 1 (AI and an industry named) and a share drawn
           from tier 2, and grades each read: A and B go to To review, C (an industry community with little AI) and D
-          are set aside. A person verifies or rejects each community on To review. The Audit tab holds set-asides each
+          are set aside. A person verifies or rejects each community on To review. An industry is for people working
+          in it: a community of people using AI on themselves (their own health, feelings, money or study) is filed
+          under Personal &amp; everyday life, never under the industry its words name. The Audit tab holds set-asides each
           run drew at random for a person to read: what they say measures the checks and moves no community. Every
           bar is on the Info tab.
         </p>
