@@ -550,7 +550,7 @@ def x_profile(payload: Any) -> dict | None:
     new_bio = bio.get("description")
     new_followers = _int(rel.get("followers"))
     out = {
-        "bio": _first(new_bio, legacy.get("description")),
+        "bio": storable(_first(new_bio, legacy.get("description"))),
         "followers": _first(new_followers, _int(legacy.get("followers_count"))),
         "following": _first(_int(rel.get("following")), _int(legacy.get("friends_count"))),
         "posts_count": _first(_int(rel.get("tweets")), _int(legacy.get("statuses_count"))),
@@ -562,7 +562,7 @@ def x_profile(payload: Any) -> dict | None:
 
 def bluesky_profile(p: dict) -> dict:
     """A Bluesky getProfiles answer for one account. A missing count is None."""
-    return {"bio": p.get("description") if "description" in p else "",
+    return {"bio": storable(p.get("description")) if "description" in p else "",
             "followers": _int(p.get("followersCount")),
             "following": _int(p.get("followsCount")),
             "posts_count": _int(p.get("postsCount")),
@@ -582,11 +582,24 @@ def when_of(raw: Any) -> datetime | None:
     return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
+def storable(s: Any) -> Any:
+    """TEXT POSTGRES CAN STORE: a NUL character is taken out and half of a broken emoji
+    (a lone surrogate) becomes "?". Postgres refuses both, in text and in jsonb, and one
+    bio holding one failed the whole run. Anything but a string is returned as it is."""
+    if not isinstance(s, str):
+        return s
+    return s.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+
+
 def own_words_only(item):
     """THE ACCOUNT'S OWN WORDS: a QUOTED post's text is someone else's, so it is taken
     off the item before the board's rules read it - else a quote of another person's
     use case reads as the quoter's. The board joins its media text into one string, so
-    an item with a quote loses its alt text too."""
+    an item with a quote loses its alt text too. Every post discovery reads passes here,
+    so its text is made `storable` here."""
+    title, body = storable(item.title), storable(item.body)
+    if (title, body) != (item.title, item.body):
+        item = dataclasses.replace(item, title=title, body=body)
     if not item.media_text or "quoted_post" not in set(item.media_text_from):
         return item
     return dataclasses.replace(item, media_text=None, media_text_from=())
@@ -1533,7 +1546,8 @@ def lookup(picked: dict[str, list[dict]], dcfg: dict, cfg: Config, *, rows, cont
            client_factory, now: datetime, out, caps: dict[str, int],
            log=print, log_item=None) -> dict[tuple[str, str], dict]:
     """Each picked account's OWN recent posts (`lookup.lookback_days`) by its permanent
-    id: X two timeline pages by user id; Bluesky the author feed by DID. Returns
+    id: X `x_pages` timeline pages by user id; Bluesky `bluesky_pages` of the author
+    feed by DID. Returns
     (platform, id) -> {status, items, detail, truncated, profile, created_at,
     replies_to_others}.
 
@@ -1985,7 +1999,14 @@ def judge_posts(items: list, results: dict, dcfg: dict, cfg: Config, *, seed: st
 
 def as_json(obj: Any) -> str:
     """JSON for the run's event file and jsonb columns: times as ISO text, sets
-    sorted."""
+    sorted, every string `storable`."""
+    def clean(o):
+        if isinstance(o, dict):
+            return {storable(k): clean(v) for k, v in o.items()}
+        if isinstance(o, (list, tuple)):
+            return [clean(v) for v in o]
+        return storable(o)
+
     class _Enc(json.JSONEncoder):
         def default(self, o):
             if isinstance(o, datetime):
@@ -1994,4 +2015,4 @@ def as_json(obj: Any) -> str:
                 return sorted(o)
             return super().default(o)
 
-    return json.dumps(obj, cls=_Enc, ensure_ascii=False)
+    return json.dumps(clean(obj), cls=_Enc, ensure_ascii=False)

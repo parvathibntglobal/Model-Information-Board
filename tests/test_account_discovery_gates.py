@@ -1388,3 +1388,65 @@ def test_both_reddit_loops_end_any_transaction_before_their_requests():
     for i in heads:
         body = [ln for ln in lines[i + 1 :] if ln and not ln.startswith("#")]
         assert body[0] == "idle(conn)", body[0]
+
+
+def test_an_account_waiting_for_its_lookup_is_not_set_aside_on_a_low_post():
+    # Review of the weekly run, 2026-12-30: one engaged post queues an account; a later
+    # search that finds only a low post of its own set it aside.
+    from scripts.run_account_discovery import found_step
+
+    who = ("x", "made-up-1")
+
+    def found(engaged=0, low=0, kept=1, junk=()):
+        return {"handle": "made_up", "junk_reasons": list(junk), "kept": kept,
+                "engaged": engaged, "post_engagement": {"low": low}}
+
+    def step(a, *, skip=None, watched=None, waiting=()):
+        return found_step(who, a, skip or {}, watched or {}, set(waiting))
+
+    assert step(found(low=1)) == "low_post_engagement"
+    assert step(found(low=1), waiting=[who]) == "queued_already"
+    assert step(found(engaged=1), waiting=[who]) == "queued"   # its row is refreshed
+    assert step(found(low=1, junk=["selling"]), waiting=[who]) == "junk"
+    # The other answers, as they were.
+    assert step(found()) == "posts_not_judged_yet"
+    assert step(found(kept=0)) == "no_post_kept"
+    assert step(found(engaged=1), skip={who: "already_verified"}) == "already_verified"
+    assert step(found(engaged=1), watched={"x": {"made_up"}}) == "on_a_watch_list"
+
+
+def test_text_postgres_refuses_never_reaches_a_row():
+    # A NUL, or half of an emoji, in one bio failed the whole run.
+    import json
+
+    bad = "nurse\x00 and \ud83d coder \U0001F600"
+    good = "nurse and ? coder \U0001F600"
+    assert disc.storable(bad) == good
+    assert disc.storable(None) is None and disc.storable(3) == 3
+    got = disc.as_json({"profile": {"bio": bad}, "list": [bad], "at": NOW, "set": {"b", "a"}})
+    got.encode("utf-8")
+    assert "\\u0000" not in got
+    back = json.loads(got)
+    assert back["profile"]["bio"] == good and back["list"] == [good]
+    assert back["set"] == ["a", "b"] and back["at"] == NOW.isoformat()
+    # A backslash the author typed is text, not an escape.
+    assert json.loads(disc.as_json({"t": "\\u0000"}))["t"] == "\\u0000"
+    assert disc.bluesky_profile({"description": bad})["bio"] == good
+
+
+def test_a_post_s_own_text_is_made_storable_as_it_is_read():
+    import dataclasses
+
+    from collect.industry_ai.rules import Item
+
+    @dataclasses.dataclass
+    class P:
+        title: str
+        body: str
+        media_text: str | None = None
+        media_text_from: tuple = ()
+
+    assert {"title", "body"} <= {f.name for f in dataclasses.fields(Item)}
+    assert disc.own_words_only(P("a\x00b", "c\ud83d")) == P("ab", "c?")
+    same = P("a", "b")
+    assert disc.own_words_only(same) is same

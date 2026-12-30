@@ -74,6 +74,8 @@ search:
   #   - An author with kept posts and none engaged is SET ASIDE at step `search`
   #     (`low_post_engagement`), with no wait: the next search that finds an engaged
   #     post of theirs queues them. Some of each run's go on the audit list.
+  #     One already queued for a lookup keeps its place (2026-12-30): an earlier engaged
+  #     post brought it in, and a low one found later takes nothing back.
   # A GATE ON AN UNMEASURED CHECK (rule 8; CLAUDE.md, rule 8's departure). Measured
   # only on the posts AI Watch keeps from its WATCHED accounts (large accounts; posts at
   # least a day old, 2026-12-17): X 59 of 67 reach 10, Bluesky 397 of 852 reach 2.
@@ -385,7 +387,15 @@ lookup:
   # page cap with posts still inside the lookback, and few_industry_posts was 42 of the
   # 54 accounts step 6 read. A lookup is now 3 metered requests; the day's X cap holds.
   x_pages: 3           # timeline pages by user id (20 posts a page), one request each
-  bluesky_pages: 3      # author-feed pages by permanent id, free
+  # Bluesky's author feed by permanent id, 100 posts a page, free. 6, was 3 (Parvathi,
+  # 2026-12-30): on the first shared-DB run (25 Dec) 70 of 150 lookups stopped at 3 pages
+  # with posts still inside the lookback, 27 of them set aside for too few industry posts
+  # alone (15 had none in any one industry, 12 had one; the bar is 3), so the gain is
+  # expected to be small and is UNMEASURED. 350 requests took 5 minutes; this adds at most
+  # 3 a cut-short account. More days read also means more chance of meeting
+  # `junk.max_posts_one_day`. NOT a new `pipeline_version`: that would empty the lookup
+  # queue and restart every search window.
+  bluesky_pages: 6
   lookback_days: 84
   # A lookup that failed (a timeout, a 5xx, a 429 on any page) is asked again next
   # run, at most this many times; then set aside as `lookup_failed`.
