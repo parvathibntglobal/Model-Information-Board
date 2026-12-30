@@ -1429,9 +1429,49 @@ def test_text_postgres_refuses_never_reaches_a_row():
     back = json.loads(got)
     assert back["profile"]["bio"] == good and back["list"] == [good]
     assert back["set"] == ["a", "b"] and back["at"] == NOW.isoformat()
+    assert json.loads(disc.as_json({"set": {bad, "a"}}))["set"] == ["a", good]
     # A backslash the author typed is text, not an escape.
     assert json.loads(disc.as_json({"t": "\\u0000"}))["t"] == "\\u0000"
     assert disc.bluesky_profile({"description": bad})["bio"] == good
+
+
+def test_the_run_row_says_how_many_pages_a_lookup_was_allowed():
+    from scripts.run_account_discovery import run_detail
+
+    dcfg = {"lookup": {"x_pages": 3, "bluesky_pages": 6}}
+    both = run_detail("a.log", ("bluesky", "x"), False, dcfg)
+    assert both == {"log": "a.log", "platforms": ["bluesky", "x"], "source": "search",
+                    "x_pages": 3, "bluesky_pages": 6}
+    assert "x_pages" not in run_detail("a.log", ("bluesky",), True, dcfg)
+    assert not [k for k in run_detail("a.log", ("reddit",), False, dcfg)
+                if k.endswith("_pages")]
+
+
+def test_the_model_s_own_reason_is_made_storable_before_its_row(jd, industries, ledger):
+    # The reason is written by the model, after the posts were cleaned.
+    import json
+
+    answer = {**_answer(industries), "reason": "uses\x00 it \ud83d daily"}
+    body = {"model": jd["model"], "usage": {"cost": 0.0001}, "choices": [{"message": {
+        "tool_calls": [{"function": {"name": judge.TOOL,
+                                     "arguments": json.dumps(answer)}}]}}]}
+    rows, lines = [], []
+
+    class Conn(_Conn):
+        def execute(self, sql, params=()):
+            rows.append(params)
+
+    summary, results = judge.run_accounts(
+        Conn(), [_account()], jd, industries, run_id="r", log=lines.append,
+        post=lambda *a, **k: _Resp(200, body), spend_today=lambda now: (0.0, 0, True))
+    (res,) = results.values()
+    assert res["state"] == "answered" and res["reason"] == "uses it ? daily"
+    (row,) = rows
+    assert "uses it ? daily" in row
+    for v in [*row, *lines]:
+        if isinstance(v, str):
+            v.encode("utf-8")
+            assert "\x00" not in v and "\\u0000" not in v and "\\ud83d" not in v
 
 
 def test_a_post_s_own_text_is_made_storable_as_it_is_read():

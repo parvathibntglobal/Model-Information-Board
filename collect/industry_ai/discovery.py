@@ -2005,14 +2005,14 @@ def as_json(obj: Any) -> str:
             return {storable(k): clean(v) for k, v in o.items()}
         if isinstance(o, (list, tuple)):
             return [clean(v) for v in o]
+        if isinstance(o, (set, frozenset)):
+            return sorted(clean(v) for v in o)
         return storable(o)
 
     class _Enc(json.JSONEncoder):
         def default(self, o):
             if isinstance(o, datetime):
                 return o.isoformat()
-            if isinstance(o, (set, frozenset)):
-                return sorted(o)
             return super().default(o)
 
     return json.dumps(clean(obj), cls=_Enc, ensure_ascii=False)

@@ -635,6 +635,16 @@ def queued(conn, platforms: tuple[str, ...], version: str) -> dict[str, list[dic
     return out
 
 
+def run_detail(log_name: str, asked, archive: bool, dcfg: dict) -> dict:
+    """The run row's `detail`: what was asked for, and THE LOOKUP PAGES IN FORCE, so runs
+    either side of a change of `lookup.*_pages` are not compared as one (the version
+    stays the same). A platform not asked, and Reddit, have no page figure."""
+    pages = {f"{p}_pages": int(dcfg["lookup"][f"{p}_pages"])
+             for p in ("x", "bluesky") if p in asked}
+    return {"log": log_name, "platforms": list(asked),
+            "source": "kept_posts" if archive else "search", **pages}
+
+
 def found_step(who: tuple[str, str], a: dict, skip: dict, watched: dict,
                waiting: set) -> str:
     """STEP 2 FOR ONE FOUND AUTHOR, as the run log counts it: a known account's reason,
@@ -1120,8 +1130,7 @@ def main(argv: list[str] | None = None) -> int:
             "INSERT INTO iai_discovery_run (id, status, mode, pipeline_version, machine, "
             "detail) VALUES (%s, 'running', %s, %s, %s, %s)",
             (run_id, run_mode, dcfg["pipeline_version"], machine,
-             json.dumps({"log": log.text_path.name, "platforms": list(asked),
-                         "source": "kept_posts" if args.archive else "search"})))
+             json.dumps(run_detail(log.text_path.name, asked, args.archive, dcfg))))
         conn.commit()
         started = True
         if not args.dry_run:
@@ -1447,8 +1456,11 @@ def main(argv: list[str] | None = None) -> int:
         to_model: list[dict] = []
         recheck = now + timedelta(days=int(lk["recheck_days"]))
         for who, v in looked.items():
-            # EACH ACCOUNT IS SAVED BEFORE THE NEXT: one that fails the run no longer
-            # loses the paid lookups read before it.
+            # EACH ACCOUNT'S DECISION IS SAVED BEFORE THE NEXT IS HANDLED, so one that
+            # fails the run no longer undoes those set aside or picked as AI experts
+            # before it. NOT SAVED: an account that passed to the model (its posts are in
+            # memory only) and every account after the failing one. Those stay queued and
+            # are looked up, and paid for, again.
             conn.commit()
             r = pick_of[who]
             if v["status"] == "not_run":
