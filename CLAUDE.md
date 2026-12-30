@@ -1347,7 +1347,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
    at least `min_age_hours` old with under `at_least` engagement on that one
    post (X 10, Bluesky 2; chosen on watched accounts' posts, so in sample only).
    The author is set aside at step `search`, reason `low_post_engagement`, not
-   final; a younger post is read again on a later run. The post counts are not
+   final (one already queued for a lookup keeps its place, 2026-12-30); a younger
+   post is read again on a later run. The post counts are not
    stored. The searches ask for the top posts older than `min_age_hours`, and
    only accounts a search of the current version queued are looked up. Since
    2026-12-17 (Parvathi) the industry AI lane's kept keyword posts can stand in

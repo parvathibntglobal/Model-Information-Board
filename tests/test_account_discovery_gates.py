@@ -1388,3 +1388,105 @@ def test_both_reddit_loops_end_any_transaction_before_their_requests():
     for i in heads:
         body = [ln for ln in lines[i + 1 :] if ln and not ln.startswith("#")]
         assert body[0] == "idle(conn)", body[0]
+
+
+def test_an_account_waiting_for_its_lookup_is_not_set_aside_on_a_low_post():
+    # Review of the weekly run, 2026-12-30: one engaged post queues an account; a later
+    # search that finds only a low post of its own set it aside.
+    from scripts.run_account_discovery import found_step
+
+    who = ("x", "made-up-1")
+
+    def found(engaged=0, low=0, kept=1, junk=()):
+        return {"handle": "made_up", "junk_reasons": list(junk), "kept": kept,
+                "engaged": engaged, "post_engagement": {"low": low}}
+
+    def step(a, *, skip=None, watched=None, waiting=()):
+        return found_step(who, a, skip or {}, watched or {}, set(waiting))
+
+    assert step(found(low=1)) == "low_post_engagement"
+    assert step(found(low=1), waiting=[who]) == "queued_already"
+    assert step(found(engaged=1), waiting=[who]) == "queued"   # its row is refreshed
+    assert step(found(low=1, junk=["selling"]), waiting=[who]) == "junk"
+    # The other answers, as they were.
+    assert step(found()) == "posts_not_judged_yet"
+    assert step(found(kept=0)) == "no_post_kept"
+    assert step(found(engaged=1), skip={who: "already_verified"}) == "already_verified"
+    assert step(found(engaged=1), watched={"x": {"made_up"}}) == "on_a_watch_list"
+
+
+def test_text_postgres_refuses_never_reaches_a_row():
+    # A NUL, or half of an emoji, in one bio failed the whole run.
+    import json
+
+    bad = "nurse\x00 and \ud83d coder \U0001F600"
+    good = "nurse and ? coder \U0001F600"
+    assert disc.storable(bad) == good
+    assert disc.storable(None) is None and disc.storable(3) == 3
+    got = disc.as_json({"profile": {"bio": bad}, "list": [bad], "at": NOW, "set": {"b", "a"}})
+    got.encode("utf-8")
+    assert "\\u0000" not in got
+    back = json.loads(got)
+    assert back["profile"]["bio"] == good and back["list"] == [good]
+    assert back["set"] == ["a", "b"] and back["at"] == NOW.isoformat()
+    assert json.loads(disc.as_json({"set": {bad, "a"}}))["set"] == ["a", good]
+    # A backslash the author typed is text, not an escape.
+    assert json.loads(disc.as_json({"t": "\\u0000"}))["t"] == "\\u0000"
+    assert disc.bluesky_profile({"description": bad})["bio"] == good
+
+
+def test_the_run_row_says_how_many_pages_a_lookup_was_allowed():
+    from scripts.run_account_discovery import run_detail
+
+    dcfg = {"lookup": {"x_pages": 3, "bluesky_pages": 6}}
+    both = run_detail("a.log", ("bluesky", "x"), False, dcfg)
+    assert both == {"log": "a.log", "platforms": ["bluesky", "x"], "source": "search",
+                    "x_pages": 3, "bluesky_pages": 6}
+    assert "x_pages" not in run_detail("a.log", ("bluesky",), True, dcfg)
+    assert not [k for k in run_detail("a.log", ("reddit",), False, dcfg)
+                if k.endswith("_pages")]
+
+
+def test_the_model_s_own_reason_is_made_storable_before_its_row(jd, industries, ledger):
+    # The reason is written by the model, after the posts were cleaned.
+    import json
+
+    answer = {**_answer(industries), "reason": "uses\x00 it \ud83d daily"}
+    body = {"model": jd["model"], "usage": {"cost": 0.0001}, "choices": [{"message": {
+        "tool_calls": [{"function": {"name": judge.TOOL,
+                                     "arguments": json.dumps(answer)}}]}}]}
+    rows, lines = [], []
+
+    class Conn(_Conn):
+        def execute(self, sql, params=()):
+            rows.append(params)
+
+    summary, results = judge.run_accounts(
+        Conn(), [_account()], jd, industries, run_id="r", log=lines.append,
+        post=lambda *a, **k: _Resp(200, body), spend_today=lambda now: (0.0, 0, True))
+    (res,) = results.values()
+    assert res["state"] == "answered" and res["reason"] == "uses it ? daily"
+    (row,) = rows
+    assert "uses it ? daily" in row
+    for v in [*row, *lines]:
+        if isinstance(v, str):
+            v.encode("utf-8")
+            assert "\x00" not in v and "\\u0000" not in v and "\\ud83d" not in v
+
+
+def test_a_post_s_own_text_is_made_storable_as_it_is_read():
+    import dataclasses
+
+    from collect.industry_ai.rules import Item
+
+    @dataclasses.dataclass
+    class P:
+        title: str
+        body: str
+        media_text: str | None = None
+        media_text_from: tuple = ()
+
+    assert {"title", "body"} <= {f.name for f in dataclasses.fields(Item)}
+    assert disc.own_words_only(P("a\x00b", "c\ud83d")) == P("ab", "c?")
+    same = P("a", "b")
+    assert disc.own_words_only(same) is same

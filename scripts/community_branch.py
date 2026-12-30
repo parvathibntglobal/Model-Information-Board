@@ -19,7 +19,6 @@ Writes only the local `iai_community` table.
 
 from __future__ import annotations
 
-import json
 import random
 import sys
 import time
@@ -28,6 +27,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from collect.industry_ai import community_discovery as cd
+from collect.industry_ai.discovery import as_json
 
 PLATFORM = "reddit"
 #: A row set aside by S2 (`r2` is comm-3's name for the step): never read.
@@ -173,8 +173,8 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
                     name,
                     "set_aside" if why else "candidate",
                     why,
-                    json.dumps(new_found),
-                    json.dumps({**counts, "step": step}),
+                    as_json(new_found),
+                    as_json({**counts, "step": step}),
                     run_id,
                     run_id,
                 ),
@@ -190,7 +190,7 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
             conn.execute(
                 "UPDATE iai_community SET found = %s, counts = %s, last_seen_run = %s, "
                 "last_seen_at = now() WHERE platform = %s AND name = %s",
-                (json.dumps(new_found), json.dumps(counts), run_id, PLATFORM, name),
+                (as_json(new_found), as_json(counts), run_id, PLATFORM, name),
             )
             n[f"kept_{old['status']}"] += 1
             continue
@@ -201,10 +201,8 @@ def record_found(conn, found: dict[str, dict], run_id: str, m, ccfg, in_config) 
             (
                 "set_aside" if why else "candidate",
                 why,
-                json.dumps(new_found),
-                json.dumps(
-                    audit_kept({**counts, "step": step}, "set_aside" if why else "candidate")
-                ),
+                as_json(new_found),
+                as_json(audit_kept({**counts, "step": step}, "set_aside" if why else "candidate")),
                 run_id,
                 PLATFORM,
                 name,
@@ -311,7 +309,7 @@ def not_readable(conn, name: str, cts: dict, detail: str, run_id: str, *, named:
             "UPDATE iai_community SET counts = %s, checked_run = %s, checked_at = now() "
             "WHERE platform = %s AND name = %s",
             (
-                json.dumps({**cts, "listing_error": detail[:200], "rechecked": run_id}),
+                as_json({**cts, "listing_error": detail[:200], "rechecked": run_id}),
                 run_id,
                 PLATFORM,
                 name,
@@ -324,7 +322,7 @@ def not_readable(conn, name: str, cts: dict, detail: str, run_id: str, *, named:
             "checked_at = now() WHERE platform = %s AND name = %s",
             (
                 ["not_readable"],
-                json.dumps({**cts, "step": "listing", "listing_error": detail[:200]}),
+                as_json({**cts, "step": "listing", "listing_error": detail[:200]}),
                 run_id,
                 PLATFORM,
                 name,
@@ -359,7 +357,7 @@ def draw_audit(conn, ccfg: dict, run_id: str, search_run: str, say, rng=None) ->
         for name in names:
             conn.execute(
                 "UPDATE iai_community SET counts = counts || %s WHERE platform = %s AND name = %s",
-                (json.dumps({"audit": {"run": run_id, "step": step}}), PLATFORM, name),
+                (as_json({"audit": {"run": run_id, "step": step}}), PLATFORM, name),
             )
     conn.commit()
     out = {s: {"set_aside": len(by_step[s]), "drawn": len(drawn.get(s, []))} for s in by_step}
@@ -764,8 +762,8 @@ def run(
                     "UPDATE iai_community SET found = %s, counts = %s, checked_run = %s, "
                     "checked_at = now() WHERE platform = %s AND name = %s",
                     (
-                        json.dumps(found),
-                        json.dumps({**new_counts, "rechecked": run_id}),
+                        as_json(found),
+                        as_json({**new_counts, "rechecked": run_id}),
                         run_id,
                         PLATFORM,
                         name,
@@ -788,8 +786,8 @@ def run(
                     on_list,
                     industry,
                     why,
-                    json.dumps(found),
-                    json.dumps(audit_kept({**new_counts, "step": "listing"}, status)),
+                    as_json(found),
+                    as_json(audit_kept({**new_counts, "step": "listing"}, status)),
                     run_id,
                     PLATFORM,
                     name,

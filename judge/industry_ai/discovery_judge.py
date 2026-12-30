@@ -469,10 +469,24 @@ def ask(a: dict, jd: dict, industries: list[str], *, run_id: str,
              "reason": answer["reason"].strip()[:500]}, cost, recorded)
 
 
+def _storable(o: Any) -> Any:
+    """The result with every string made one Postgres can store: a NUL is taken out and
+    half of a broken emoji becomes "?". The model's reason is its own text and arrives
+    after the posts were cleaned, so one bad character there failed the run's write.
+    The same rule as collect's `storable`, not imported (the lane boundary)."""
+    if isinstance(o, str):
+        return o.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+    if isinstance(o, dict):
+        return {_storable(k): _storable(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_storable(v) for v in o]
+    return o
+
+
 def _write(conn, a: dict, res: dict, run_id: str) -> None:
     sent = {"ai": sum(p["mark"] == "ai" for p in a["posts"]),
             "sample": sum(p["mark"] == "sample" for p in a["posts"]),
-            "ids": [p["id"] for p in a["posts"]]}
+            "ids": _storable([p["id"] for p in a["posts"]])}
     detail = res.get("detail")
     if res.get("caps"):
         detail = "rated by code, capped: " + ", ".join(res["caps"])
@@ -627,6 +641,8 @@ def run_accounts(conn, accounts: list[dict], jd: dict, industries: list[str], *,
             log(f"  model stopped: {why}")
             continue
         res, cost, recorded = ask(a, jd, industries, run_id=run_id, **kwargs)
+        # Before the row, the log line and the caller read it.
+        res = _storable(res)
         res["called"] = recorded or res["state"] != "failed"
         summary["asked"] += 1
         summary["states"][res["state"]] = summary["states"].get(res["state"], 0) + 1

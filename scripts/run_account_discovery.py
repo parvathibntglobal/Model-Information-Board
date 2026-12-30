@@ -324,7 +324,9 @@ def done_this_week(conn, platforms: tuple[str, ...], now: datetime) -> str | Non
     refused run does not count, so the next slot tries again; nor does a finished run
     whose searches STOPPED on a platform (`counts.search.stopped`: skipped, or provider
     failures in a row), which found little or nothing there (#861 review). Its status
-    stays `finished`, which `last_answered` reads."""
+    stays `finished`, which `last_answered` reads. A Reddit run says the same another
+    way: `counts.communities.search.not_asked`, the keywords left when three in a row
+    failed."""
     start = (now - timedelta(days=(now.weekday() + 1) % 7)).replace(
         hour=0, minute=0, second=0, microsecond=0)
     row = conn.execute(
@@ -332,6 +334,7 @@ def done_this_week(conn, platforms: tuple[str, ...], now: datetime) -> str | Non
         "AND started_at >= %s AND detail->'platforms' @> %s::jsonb "
         "AND coalesce(counts->'search'->'stopped', '{}'::jsonb) IN ('{}'::jsonb, "
         "'[]'::jsonb, 'null'::jsonb) "
+        "AND coalesce((counts->'communities'->'search'->>'not_asked')::int, 0) = 0 "
         "ORDER BY started_at DESC LIMIT 1", (start, json.dumps(list(platforms)))).fetchone()
     conn.commit()
     return row[0] if row else None
@@ -630,6 +633,45 @@ def queued(conn, platforms: tuple[str, ...], version: str) -> dict[str, list[dic
                           "guessed": list(r[3] or []), "found": r[4] or {},
                           "last_seen_at": r[5], "lookup_failures": r[6], "asks": r[7]})
     return out
+
+
+def run_detail(log_name: str, asked, archive: bool, dcfg: dict) -> dict:
+    """The run row's `detail`: what was asked for, and THE LOOKUP PAGES IN FORCE, so runs
+    either side of a change of `lookup.*_pages` are not compared as one (the version
+    stays the same). A platform not asked, and Reddit, have no page figure."""
+    pages = {f"{p}_pages": int(dcfg["lookup"][f"{p}_pages"])
+             for p in ("x", "bluesky") if p in asked}
+    return {"log": log_name, "platforms": list(asked),
+            "source": "kept_posts" if archive else "search", **pages}
+
+
+def found_step(who: tuple[str, str], a: dict, skip: dict, watched: dict,
+               waiting: set) -> str:
+    """STEP 2 FOR ONE FOUND AUTHOR, as the run log counts it: a known account's reason,
+    `junk`, `no_post_kept`, `low_post_engagement` (set aside), `queued_already`,
+    `posts_not_judged_yet` or `queued`.
+
+    AN ACCOUNT ALREADY WAITING FOR ITS LOOKUP KEEPS ITS PLACE (`waiting`): one engaged
+    post brought it in, and a later search that finds only a low post of its own takes
+    nothing back. Until 2026-12-30 that search set it aside."""
+    handle = (a["handle"] or "").lower()
+    if handle and handle in watched.get(who[0], set()):
+        return "on_a_watch_list"
+    if who in skip:
+        return skip[who]
+    if a["junk_reasons"]:
+        return "junk"
+    if not a["kept"]:
+        return "no_post_kept"
+    if a["engaged"]:
+        return "queued"
+    if a["post_engagement"]["low"]:
+        # Kept posts were judged and none had the engagement (`search.post_engagement`):
+        # set aside, with no wait.
+        return "queued_already" if who in waiting else "low_post_engagement"
+    # Its kept posts are all too young (or their engagement unreported): nothing
+    # written; the next run's overlap finds them again, older.
+    return "posts_not_judged_yet"
 
 
 def low_ratings_before(conn, who: tuple[str, str], keep: int) -> int:
@@ -1088,8 +1130,7 @@ def main(argv: list[str] | None = None) -> int:
             "INSERT INTO iai_discovery_run (id, status, mode, pipeline_version, machine, "
             "detail) VALUES (%s, 'running', %s, %s, %s, %s)",
             (run_id, run_mode, dcfg["pipeline_version"], machine,
-             json.dumps({"log": log.text_path.name, "platforms": list(asked),
-                         "source": "kept_posts" if args.archive else "search"})))
+             json.dumps(run_detail(log.text_path.name, asked, args.archive, dcfg))))
         conn.commit()
         started = True
         if not args.dry_run:
@@ -1217,29 +1258,17 @@ def main(argv: list[str] | None = None) -> int:
             new: dict[tuple[str, str], dict] = {}
             junk: dict[tuple[str, str], dict] = {}
             held: dict[tuple[str, str], dict] = {}
+            waiting = {(r["platform"], r["account_id"]) for rs in
+                       queued(conn, platforms, dcfg["pipeline_version"]).values() for r in rs}
             for who, a in authors.items():
-                handle = (a["handle"] or "").lower()
-                if handle and handle in watched.get(who[0], set()):
-                    step2["on_a_watch_list"] += 1
-                elif who in skip:
-                    step2[skip[who]] += 1
-                elif a["junk_reasons"]:
+                step = found_step(who, a, skip, watched, waiting)
+                step2[step] += 1
+                if step == "junk":
                     junk[who] = a
-                    step2["junk"] += 1
-                elif not a["kept"]:
-                    step2["no_post_kept"] += 1
-                elif not a["engaged"] and a["post_engagement"]["low"]:
-                    # Kept posts were judged and none had the engagement
-                    # (`search.post_engagement`): set aside, with no wait.
+                elif step == "low_post_engagement":
                     held[who] = a
-                    step2["low_post_engagement"] += 1
-                elif not a["engaged"]:
-                    # Its kept posts are all too young (or their engagement unreported):
-                    # nothing written; the next run's overlap finds them again, older.
-                    step2["posts_not_judged_yet"] += 1
-                else:
+                elif step == "queued":
                     new[who] = a
-                    step2["queued"] += 1
             junk_why = Counter(r for a in junk.values() for r in a["junk_reasons"])
             # The found posts' engagement, over every author with a kept post.
             pe = Counter()
@@ -1427,6 +1456,12 @@ def main(argv: list[str] | None = None) -> int:
         to_model: list[dict] = []
         recheck = now + timedelta(days=int(lk["recheck_days"]))
         for who, v in looked.items():
+            # EACH ACCOUNT'S DECISION IS SAVED BEFORE THE NEXT IS HANDLED, so one that
+            # fails the run no longer undoes those set aside or picked as AI experts
+            # before it. NOT SAVED: an account that passed to the model (its posts are in
+            # memory only) and every account after the failing one. Those stay queued and
+            # are looked up, and paid for, again.
+            conn.commit()
             r = pick_of[who]
             if v["status"] == "not_run":
                 steps["not_looked_up"] += 1

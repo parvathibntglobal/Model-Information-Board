@@ -356,3 +356,31 @@ def test_a_run_whose_x_search_stopped_is_not_the_weeks_run(conn):
     conn.commit()
     sunday = datetime(2026, 12, 27, 10, 0, tzinfo=UTC)
     assert done_this_week(conn, ("x", "bluesky"), sunday) is None
+
+
+def test_a_reddit_run_that_stopped_part_way_is_not_the_weeks_run(conn):
+    # Three keywords in a row failed and the rest were not asked: it still ends
+    # `finished`, and says so in counts.communities.search.not_asked.
+    from datetime import UTC, datetime
+
+    from scripts.run_account_discovery import done_this_week
+
+    sunday = datetime(2026, 12, 27, 20, 0, tzinfo=UTC)
+
+    def ran(rid, search):
+        conn.execute(
+            "INSERT INTO iai_discovery_run (id, status, mode, pipeline_version, machine, "
+            "detail, counts, started_at) VALUES (%s, 'finished', 'run', 'v', 'm', %s, %s, %s)",
+            (
+                rid,
+                json.dumps({"platforms": ["reddit"]}),
+                json.dumps({"communities": {"search": search}}),
+                "2026-12-27T05:00Z",
+            ),
+        )
+        conn.commit()
+
+    ran("r-stopped", {"ok": 10, "failed": 3, "not_asked": 47})
+    assert done_this_week(conn, ("reddit",), sunday) is None
+    ran("r-whole", {"ok": 60})
+    assert done_this_week(conn, ("reddit",), sunday) == "r-whole"
