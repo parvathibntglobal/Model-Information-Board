@@ -9,7 +9,7 @@ import json
 import pathlib
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import psycopg
@@ -27,6 +27,7 @@ CONTRACT_YAML = """
 version: 1
 summary_max_words: 12
 summary_min_words: 4
+silent_after_days: 7
 llm_keywords: [llm, claude, tokens, "language model"]
 page: {default_days: 7, max_days: 30, max_items: 600}
 link_preview: {enabled: false, groups: [selected, lab, writer], skip: {}, max_per_run: 10,
@@ -90,11 +91,12 @@ def test_the_real_contract_loads_and_llamacpp_is_the_one_daily_source():
 
 @pytest.mark.parametrize("bad, says", [
     ("summary_max_words: 12", "summary_max_words"),
+    ("silent_after_days: 7", "silent_after_days"),
     ("daily: false}", "daily must be"),
     ("kind: feed, url: \"https://wire", "kind must be"),
 ])
 def test_a_missing_or_wrong_value_is_refused_not_defaulted(tmp_path, bad, says):
-    broken = {"summary_max_words: 12": "",
+    broken = {"summary_max_words: 12": "", "silent_after_days: 7": "",
               "daily: false}": "daily: maybe}",
               "kind: feed, url: \"https://wire": "kind: page, url: \"https://wire"}
     text = CONTRACT_YAML.replace(bad, broken[bad], 1)
@@ -263,6 +265,25 @@ def test_every_read_is_recorded_and_a_rerun_adds_nothing(conn, contract):
     again = _run(conn, contract)
     assert again["items_new"] == 0
     assert conn.execute("SELECT count(*) FROM news_item").fetchone()[0] == 4
+
+
+def test_a_source_nobody_could_read_for_a_week_is_named(conn, contract):
+    """AIWire went unread from 10 Nov and InfoQ from its first day while every run
+    stayed green (found 2026-12-31): a refused robots.txt fails nothing."""
+    first = _run(conn, contract)
+    assert first["silent"] == []  # asked for the first time today: too new to judge
+    at = datetime(2026, 10, 28, 12, tzinfo=UTC)
+    named = {s["key"]: s for s in news.silent_sources(conn, contract, at + timedelta(days=8))}
+    assert set(named) == {"wire", "rel", "shut", "down"}
+    assert named["wire"]["last_ok"] == at
+    assert named["shut"]["last_ok"] is None  # never read: said, not dated (rule 6)
+    assert named["shut"]["asked_since"] == at and "robots.txt" in named["shut"]["last_answer"]
+    # One good read inside the window clears it; the ones never read stay named.
+    for s in contract.sources:
+        if s.key in ("wire", "rel"):
+            news.record_fetch(conn, "run", s, at + timedelta(days=7), "ok", status=200)
+    later = news.silent_sources(conn, contract, at + timedelta(days=8))
+    assert [s["key"] for s in later] == ["shut", "down"]
 
 
 def test_a_stored_brief_grows_when_the_story_is_seen_again_and_never_shrinks(conn, contract):

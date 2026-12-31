@@ -8,12 +8,18 @@ matching noise, and Reddit / X text leaving the module outside an embed.
 
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
 from judge import news_stories as ns
+
+ROOT = Path(__file__).resolve().parents[1]
 
 T0 = datetime(2026, 11, 23, 20, 0, tzinfo=UTC)
 
@@ -31,6 +37,11 @@ def _item(title, *, src="verge_ai", hours=0.0, models=()):
 def _df(*titles):
     r = ns.rules()
     return Counter(w for t in titles for w in ns.content_words(t, r["stop_words"]))
+
+
+def _dfp(*titles):
+    r = ns.rules()
+    return Counter(p for t in titles for p in ns.pairs(ns.words(t), r["stop_words"]))
 
 
 # ── the contract ─────────────────────────────────────────────────────────────
@@ -126,7 +137,8 @@ def test_a_model_the_matcher_cannot_name_is_held_out_not_a_blindspot():
 
 def test_the_blindspot_settings_are_required():
     raw = ns.news._contract()
-    for key in ("blindspot_min_reports", "blindspot_max", "labs_only_max"):
+    for key in ("blindspot_min_reports", "blindspot_max", "labs_only_max",
+                "pair_title_max", "pair_min_words", "discussed_min"):
         broken = dict(raw["stories"])
         del broken[key]
         with pytest.raises(ValueError, match=key):
@@ -161,7 +173,7 @@ def test_one_launch_covered_by_four_outlets_is_one_story():
               "Anthropic launches Claude Ship, letting AI agents review, fix, and approve code",
               "Anthropic Launches Claude Ship for GitHub Pull Request Review and Fixes"]
     items = [_item(t, src=f"s{i}", hours=i) for i, t in enumerate(titles)]
-    stories = ns.group(items, df_titles=_df(*titles), r=_rules())
+    stories = ns.group(items, df_titles=_df(*titles), df_pairs=_dfp(*titles), r=_rules())
     assert len(stories) == 1 and len(stories[0]) == 4
 
 
@@ -170,7 +182,7 @@ def test_a_shared_name_alone_does_not_group_two_interviews():
     a = "Sam Altman on Nvidia without Jensen Huang: the industry will be fine"
     b = "Sam Altman says he wants everyone to have a lot of RAM"
     stories = ns.group([_item(a, src="techcrunch_ai"), _item(b, hours=2)],
-                       df_titles=_df(a, b), r=_rules())
+                       df_titles=_df(a, b), df_pairs=_dfp(a, b), r=_rules())
     assert len(stories) == 2
 
 
@@ -180,7 +192,7 @@ def test_a_headline_joins_the_lead_never_a_chain_through_another_member():
     b = "Tidal ban on AI-generated tracks hits music labels and streaming royalties"
     c = "Streaming royalties and music labels: a guide to the new rules"
     items = [_item(lead, src="a"), _item(b, src="b", hours=1), _item(c, src="c", hours=2)]
-    stories = ns.group(items, df_titles=_df(lead, b, c), r=_rules())
+    stories = ns.group(items, df_titles=_df(lead, b, c), df_pairs=_dfp(lead, b, c), r=_rules())
     assert [len(s) for s in stories] == [2, 1]
 
 
@@ -189,8 +201,55 @@ def test_a_headline_older_than_the_window_starts_its_own_story():
     b = "OpenAI and Cisco release Shirudo runtime for agents"
     hours = ns.rules()["group_window_hours"] + 1
     stories = ns.group([_item(a, src="a"), _item(b, src="b", hours=hours)],
-                       df_titles=_df(a, b), r=_rules())
+                       df_titles=_df(a, b), df_pairs=_dfp(a, b), r=_rules())
     assert len(stories) == 2
+
+
+def _common(df_titles, *common):
+    """The counts with these words common on the whole board (over the limit)."""
+    return df_titles | Counter({w: ns.rules()["rare_title_max"] + 1 for w in common})
+
+
+def test_two_headlines_join_on_a_rare_pair_of_common_words():
+    """The Gemini code theft, 2026-12-30: "gemini", "code" and "google" are common
+    words, so the two headlines shared one rare word and stayed apart. "gemini
+    code" side by side is rare, and names the event."""
+    a = "Gemini code stolen, pass@k effectiveness, predictions for 2027"
+    b = "Google says Gemini 4 code was stolen. It hasn't said whether the weights were, too."
+    items = [_item(a, src="tldr_ai"), _item(b, src="thenewstack", hours=13)]
+    df = _common(_df(a, b), "gemini", "code", "google")
+
+    def stories(df_pairs):
+        return ns.group([dict(i) for i in items], df_titles=df, df_pairs=df_pairs, r=_rules())
+    assert len(stories(_dfp(a, b))) == 1
+    # The same pair in many headlines says nothing about this event.
+    often = _dfp(a, b) | Counter({"gemini code": ns.rules()["pair_title_max"] + 1})
+    assert len(stories(often)) == 2
+
+
+def test_a_rare_pair_alone_is_not_enough():
+    """A name is a pair too: with nothing else in common, two headlines stay apart."""
+    a = "Ada Lovelace joins the board of a chip maker"
+    b = "What Ada Lovelace reads before breakfast"
+    stories = ns.group([_item(a, src="a"), _item(b, src="b", hours=1)],
+                       df_titles=_df(a, b), df_pairs=_dfp(a, b), r=_rules())
+    assert len(stories) == 2
+
+
+def test_a_quiet_window_is_filled_with_one_source_stories_engineers_report_on():
+    """web/src/news/edition.js `oneSourceFill`, run through node."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.fail("node is required to run web/src/news/edition.js")  # not a skip: CI has it
+    run = subprocess.run([node, str(ROOT / "tests" / "js" / "news_quiet_week.mjs")],
+                         capture_output=True, text=True, encoding="utf-8", cwd=ROOT, check=False)
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    # One widely carried story, room for two: most reports first, newest on a tie,
+    # never a story with no reports, never the widely carried one again.
+    assert out["quiet"] == ["many", "tie-new"]
+    assert out["roomy"] == ["many", "tie-new", "tie-old"]
+    assert out["busy"] == [] and out["old_backend"] == []
 
 
 # ── the community match ──────────────────────────────────────────────────────
@@ -207,7 +266,7 @@ def _match(story, posts, **kw):
     stop = r["stop_words"]
     titles = [it["title"] for it in story]
     df_titles = _df(*titles)
-    ns.group(story, df_titles=df_titles, r=r)  # fills _order / _rare
+    ns.group(story, df_titles=df_titles, df_pairs=_dfp(*titles), r=r)  # fills _order / _rare
     df_pairs = Counter(p for t in titles for p in ns.pairs(ns.words(t), stop))
     sig_w, sig_p = ns.signature(story, stop, df_titles, df_pairs, r)
     df_posts = Counter(w for p in posts for w in p["_words"])
@@ -233,7 +292,7 @@ def test_a_post_cut_to_the_signatures_words_matches_exactly_as_the_whole_post():
              "A ship arrived in the harbour today"]
     titles = [it["title"] for it in story]
     df_titles = _df(*titles)
-    ns.group(story, df_titles=df_titles, r=r)
+    ns.group(story, df_titles=df_titles, df_pairs=_dfp(*titles), r=r)
     df_pairs = Counter(p for t in titles for p in ns.pairs(ns.words(t), stop))
     sig_w, sig_p = ns.signature(story, stop, df_titles, df_pairs, r)
 

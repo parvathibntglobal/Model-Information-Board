@@ -1277,6 +1277,14 @@ def _cmd_news_harvest(args: argparse.Namespace) -> int:
     p = counts["previews"]
     print(f"link-preview pictures: {p['asked']} articles asked, {p['found']} found, "
           f"{p['none']} without one, {p['refused']} refused by robots.txt, {p['failed']} failed")
+    # A refused robots.txt keeps the run green, so a source can go unread for
+    # weeks unseen. `::warning::` puts it on the workflow run's summary page.
+    for s in counts["silent"]:
+        read = (f"last read {s['last_ok']:%Y-%m-%d}" if s["last_ok"]
+                else f"never read since it was first asked on {s['asked_since']:%Y-%m-%d}")
+        answer = " ".join(s["last_answer"].split())
+        print(f"::warning title=News source not being read::{s['key']}: {read}; "
+              f"last answer: {answer}")
     return 0 if counts["failed"] == 0 else 1
 
 

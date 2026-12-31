@@ -32,7 +32,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +77,9 @@ class Contract:
     #: `headline_only`, #615 review): no summary is stored and no link preview
     #: is asked, until a feed clause allowing more is read.
     headline_only: frozenset[str]
+    #: Days without one successful read before a source is named as a warning
+    #: (`silent_sources`).
+    silent_after_days: int
 
 
 def _positive_int(raw: dict, key: str, problems: list[str]) -> int:
@@ -93,6 +96,7 @@ def load_contract(path: Path = CONTRACT) -> Contract:
     problems: list[str] = []
     max_words = _positive_int(raw, "summary_max_words", problems)
     min_words = _positive_int(raw, "summary_min_words", problems)
+    silent_days = _positive_int(raw, "silent_after_days", problems)
     if max_words and min_words and min_words >= max_words:
         problems.append("summary_min_words must be below summary_max_words")
     words = raw.get("llm_keywords")
@@ -158,7 +162,7 @@ def load_contract(path: Path = CONTRACT) -> Contract:
     return Contract(max_words, min_words, pattern, tuple(sources),
                     {k: lp[k] for k in ("enabled", "groups", "skip", "max_per_run",
                                         "max_attempts", "look_back_days", "max_head_bytes")},
-                    frozenset(as_given), frozenset(headline_only))
+                    frozenset(as_given), frozenset(headline_only), silent_days)
 
 
 # ── the summary, written by code ─────────────────────────────────────────────
@@ -531,6 +535,28 @@ def record_fetch(conn, run_id: str, source: Source, at: datetime, outcome: str, 
     )
 
 
+def silent_sources(conn, contract: Contract, now: datetime) -> list[dict[str, Any]]:
+    """Contract sources with no successful read in the last `silent_after_days`.
+
+    `last_ok` is None for a source never read (rule 6: said, not dated). A source
+    first asked less than that long ago is too new to judge and is left out."""
+    since = now - timedelta(days=contract.silent_after_days)
+    reads = {key: (first, ok) for key, first, ok in conn.execute(
+        "SELECT source_key, min(fetched_at), max(fetched_at) FILTER (WHERE outcome = 'ok') "
+        "FROM news_fetch GROUP BY source_key").fetchall()}
+    last = {key: detail or outcome for key, outcome, detail in conn.execute(
+        "SELECT DISTINCT ON (source_key) source_key, outcome, detail FROM news_fetch "
+        "ORDER BY source_key, fetched_at DESC").fetchall()}
+    out = []
+    for source in contract.sources:
+        first, ok = reads.get(source.key, (None, None))
+        if first is None or first > since or (ok is not None and ok > since):
+            continue
+        out.append({"key": source.key, "last_ok": ok, "asked_since": first,
+                    "last_answer": last[source.key]})
+    return out
+
+
 # ── one run ──────────────────────────────────────────────────────────────────
 
 def _window_full(url: str, seen: int) -> bool:
@@ -656,4 +682,6 @@ def harvest(conn, client, *, gate=None, store=None, contract: Contract | None = 
                      and s.key not in contract.as_given
                      and s.key not in contract.headline_only and (not only or s.key in only)],
         now=clock())
+    # Read by collect/cli.py `_cmd_news_harvest`, which prints a warning for each.
+    counts["silent"] = silent_sources(conn, contract, clock())
     return counts

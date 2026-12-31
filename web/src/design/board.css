@@ -98,3 +98,6 @@
 /* A story's two sides stack in a column too narrow for two. */
 .mb-news .tpl-ncol .nx-two { grid-template-columns: minmax(0, 1fr); }
 .mb-more-analysis { margin-top: 18px; border-top: 1px solid var(--line-strong); }
+/* One-source stories under Most discussed in a quiet window (NewsHub.jsx). */
+.mb-single { margin-top: 24px; }
+.mb-single .mb-ncol-note { margin: 4px 0 0; }

@@ -203,6 +203,18 @@ story:
 #                             no writer carried, at most this many listed (31 of
 #                             232 stories in the same 7 days; release notes alone
 #                             are not listed)
+#   pair_title_max            PROPOSED 2026-12-31 (anooj, for Parvathi's review):
+#   pair_min_words            a headline also joins on a pair of neighbouring words
+#                             ("gemini code") in at most _max stored headlines,
+#                             when it shares at least _min content words in all.
+#                             Measured and read by hand:
+#                             docs/measurements/news-story-grouping-2026-12-31.md
+#   discussed_min             PROPOSED 2026-12-31 (same): with fewer stories than
+#                             this carried by two or more sources, Most discussed is
+#                             filled up to it with one-source stories, under a
+#                             heading that says so, ordered by how many engineer
+#                             reports the models in them have since the story broke
+#                             (a count each row shows). None with reports = none
 # ============================================================================
 #  THE EDITION: THE EDITOR-IN-CHIEF'S PROPOSALS (judge/news_edition.py)
 #
@@ -258,6 +270,9 @@ stories:
   blindspot_min_reports: 20
   blindspot_max: 6
   labs_only_max: 6
+  pair_title_max: 10
+  pair_min_words: 3
+  discussed_min: 5
   coverage_kinds: {lab: vendor, selected: press, writer: newsletter, release: release}
   kind_labels: {vendor: "AI labs & vendors", press: "News sites", newsletter: "Writers & newsletters",
                 release: "Release notes", other: "Other"}
@@ -348,6 +363,13 @@ headline_only:
   mit_tr_ai: "terms bar robots and scrapers and grant use 'case-by-case', read 2026-11-09"
   the_rundown: "terms bar copying or publishing 'any part of the Materials without prior written authorization', read 2026-11-25"
   huggingface_blog: "terms bar reproducing or republishing 'our proprietary materials' without written permission, read 2026-11-25"
+
+# A SOURCE THAT WENT QUIET IS NAMED (PROPOSED 2026-12-31, anooj, for Parvathi's
+# review). A refused robots.txt does not fail the run, so AIWire was unread from 10
+# Nov and InfoQ from its first day while every run stayed green. A source with no
+# successful read for this many days is printed as a warning on the run, with its
+# last answer. A warning only: nothing is dropped or switched off (rule 8).
+silent_after_days: 7
 
 # What the News page shows by default, and the longest window it may ask for.
 page:

@@ -125,6 +125,27 @@ export function applyEdition(stories, ed) {
   return { stories: out, ordered }
 }
 
+/** How many reports engineers filed on a story's models since it broke: the
+ *  figure its Engineers line shows. 0 when it names no tracked model. */
+const reportCount = (s) => (s.engineers?.state === 'counted'
+  ? s.engineers.positive + s.engineers.negative + s.engineers.neutral : 0)
+
+/** A QUIET WINDOW (2026-12-31). In the last week of December one story in 7 days
+ *  had two or more sources, so Most discussed looked empty while 129 headlines
+ *  sat beside it. With fewer than `min` such stories (`discussed_min`, set in
+ *  contract/news_sources.yaml) the column goes on with one-source stories, in a
+ *  group of their own that says so, most engineer reports first - the count each
+ *  row shows (rule 3). A story with no reports is never used to fill. An answer
+ *  from an older backend carries no `min`, and then nothing is filled. */
+export function oneSourceFill(stories, min) {
+  if (!Number.isInteger(min)) return []
+  const room = min - stories.filter((s) => s.sources > 1).length
+  if (room <= 0) return []
+  return stories.filter((s) => s.sources === 1 && reportCount(s) > 0)
+    .sort((a, b) => reportCount(b) - reportCount(a) || (b.first_at || '').localeCompare(a.first_at || ''))
+    .slice(0, room)
+}
+
 export function editionDate(ed) {
   return ed?.edition_date
     ? new Date(`${ed.edition_date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
