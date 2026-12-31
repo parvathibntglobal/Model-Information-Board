@@ -107,9 +107,9 @@ These are the rules a helpful refactor will otherwise quietly violate.
    "AI-generated illustration", and a person sees it beside its post before
    approving. The picture decides nothing.
 
-   **Or a real photograph, PROPOSED 2026-12-31 (anooj, when the image key ran
-   out; for Parvathi's review, not in force until its PR merges):** the cover may
-   name an Unsplash photo by id in place of a prompt, under the terms and code
+   **Or a real photograph, IN FORCE since 2026-12-31 (#872: anooj, when the image
+   key ran out; approved by Parvathi the same day):** the cover may name
+   an Unsplash photo by id in place of a prompt, under the terms and code
    Analysis reports use (`judge/news_report_photos.py`): hotlinked, credited to
    its photographer and Unsplash wherever it shows, its use recorded. No model is
    called and nothing is spent.
