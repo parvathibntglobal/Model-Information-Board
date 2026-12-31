@@ -86,7 +86,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
    **Its pictures, PROPOSED 2026-12-08 (anooj; for Parvathi's review with the
    PR adding them, not in force until it merges):** a post written in Claude
-   Code may carry two generated pictures (`blog_formats.yaml` `pictures`,
+   Code may carry one generated picture, its cover (two until 2026-12-31, anooj;
+   `blog_formats.yaml` `pictures`,
    FLUX 3 Image on OpenRouter's /images endpoint). The writer proposes each as
    a prompt; code refuses one whose words for what it shows carry a digit, a
    data or text word (chart, table, label, sign...), logo, brand, trademark,

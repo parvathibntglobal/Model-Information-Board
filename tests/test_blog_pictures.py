@@ -217,11 +217,12 @@ def test_the_repo_anchor_terms_hold_only_things_a_picture_can_show():
     assert not set(removed) & set(s["anchor_terms"])
     for anchor in ("a river of glowing code", "a friendly assistant", "a web of agents"):
         e = _essay()
+        e["pictures"] = e["pictures"][: s["per_post"]]  # as many as the repo asks for
         for p in e["pictures"]:
             p["prompt"], p["anchor"] = f"{METAPHOR}, and {anchor} drifting above it", anchor
         out = g.picture_violations(e, 4, s)
         flagged = [x for x in out if "names nothing from anchor_terms" in x]
-        assert len(out) == 2 and flagged == out, (anchor, out)
+        assert len(out) == s["per_post"] and flagged == out, (anchor, out)
 
 
 def test_an_anchor_term_matches_its_plural_and_not_inside_a_word():
@@ -247,7 +248,9 @@ def test_a_settings_block_missing_a_key_raises(tmp_path, monkeypatch):
 
 def test_the_repo_settings_block_loads():
     s = g.picture_settings()
-    assert s is not None and s["endpoint"] == "images" and s["per_post"] == 2
+    # One generated picture, the cover, since 2026-12-31 (anooj). A change is a
+    # decision, so it is made here too.
+    assert s is not None and s["endpoint"] == "images" and s["per_post"] == 1
     assert "terminal" in s["anchor_terms"] and not g.SCENE_REFUSED.search(
         "a terminal on a laptop screen"
     )
