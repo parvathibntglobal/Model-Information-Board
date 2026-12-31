@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom'
 import { AnalysisCard, AnalysisItem, KIND_COLOUR } from '../news/hubParts'
 import { headlinePath } from '../news/hubParts'
 import { KitePulseTag } from '../components/KitePulseNote'
+import { coverSrc } from '../blogs/cover'
 import { essaysOnly, newest, useNear, useRead } from './data'
 import { SecHead, shortDay, since } from './marks'
 
@@ -25,15 +26,17 @@ const KIND_OF_GROUP = { lab: 'vendor', selected: 'press', writer: 'newsletter', 
 const KIND_LABEL = { vendor: 'AI lab', press: 'News site', newsletter: 'Newsletter', release: 'Release' }
 
 export function EssayCard({ p }) {
+  const c = coverSrc(p)
   const meta = [shortDay(p.published_at), p.read ? `${p.read} min read` : null].filter(Boolean).join(' · ')
   return (
     <li className="tpl-essay">
       <article>
         <div className="tpl-essay__art mb-essay__art">
-          {p.cover?.src
-            ? <img src={p.cover.src} alt={p.cover.alt || ''} loading="lazy" decoding="async" />
+          {c
+            ? <img src={c.src} alt={c.alt} loading="lazy" decoding="async" />
             : <span className="mb-essay__none" aria-hidden="true">{p.kicker}</span>}
         </div>
+        {c?.credit && <small className="mb-essay__credit">{c.credit}</small>}
         {p.kicker && <p className="tpl-essay__kicker">{p.kicker}</p>}
         <h3 className="tpl-essay__title">
           <Link to={`/blogs/${encodeURIComponent(p.slug)}`}><span className="mib-highlight--swipe">{p.title}</span></Link>

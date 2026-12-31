@@ -74,6 +74,9 @@ writer: claude-code
 # again never pays twice.
 # FLUX 3 Image is served only by OpenRouter's /images endpoint: measured
 # 2026-12-08 for Our reports at about $0.048 a picture at 1K.
+# The cover may instead be a real photograph named by its Unsplash id
+# (`photo`), fetched and credited as Our reports' photos are
+# (judge/news_report_photos.py): no prompt, no model call, no spend.
 # Absent: a post may not carry `pictures`. Present: every key is required.
 pictures:
   model: black-forest-labs/flux-3-image

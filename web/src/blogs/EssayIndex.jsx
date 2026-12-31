@@ -53,6 +53,7 @@ function PostCard({ p }) {
         {c && (
           <div className={`tpl-guide__art mb-post__art${c.drawn ? ' is-drawn' : ''}`}>
             <img src={c.src} alt={c.alt} loading="lazy" decoding="async" />
+            {c.credit && <small className="mb-post__credit">{c.credit}</small>}
           </div>
         )}
         <div className="tpl-guide__body">
