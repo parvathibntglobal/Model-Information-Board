@@ -72,7 +72,8 @@ class StoryNotFound(LookupError):
 _INT_KEYS = ("default_days", "max_days", "group_window_hours", "min_shared",
              "rare_title_max", "max_models", "split_min_side", "split_max",
              "two_sides_max_pages", "brief_max_words",
-             "blindspot_min_reports", "blindspot_max", "labs_only_max")
+             "blindspot_min_reports", "blindspot_max", "labs_only_max",
+             "pair_title_max", "pair_min_words", "discussed_min")
 _COMMUNITY_INT_KEYS = ("before_hours", "after_days", "post_rare_per_10k", "post_rare_min",
                        "very_rare_title_max", "very_rare_post_per_10k",
                        "max_shown", "max_posts_read")
@@ -151,7 +152,8 @@ def runs(order: list[str], shared: set[str]) -> int:
 
 # ── grouping ─────────────────────────────────────────────────────────────────
 
-def group(items: list[dict], *, df_titles: Counter, r: dict) -> list[list[dict]]:
+def group(items: list[dict], *, df_titles: Counter, df_pairs: Counter,
+          r: dict) -> list[list[dict]]:
     """Headlines, oldest first, into stories. Each item needs `at`, `source_key`,
     `title`, `models` (canonical ids). Returns lists whose [0] is the story's
     LEAD - its first headline.
@@ -162,6 +164,14 @@ def group(items: list[dict], *, df_titles: Counter, r: dict) -> list[list[dict]]
     (rare = in at most `rare_title_max` stored headlines), plus one when the
     headline names exactly one tracked model (title or brief) and the lead
     names it too.
+    OR A RARE PAIR (2026-12-31). Common words can still name one event side by
+    side: "gemini" and "code" are each in over 100 stored headlines and "gemini
+    code" in 4, so two headlines on the Gemini code theft shared no rare word
+    but "stolen" and stayed apart. A headline also joins when it shares a pair
+    of neighbouring words in at most `pair_title_max` stored headlines
+    (`df_pairs`) AND at least `pair_min_words` content words in all. The second
+    condition is what keeps a name from grouping on its own.
+    docs/measurements/news-story-grouping-2026-12-31.md.
     Matching the LEAD, never any member, is what stops A~B~C chains through a
     common word (measured: "Black Friday" joined a streaming deal to an AI
     shopping story). Two headlines from one source still join one story - a
@@ -170,8 +180,10 @@ def group(items: list[dict], *, df_titles: Counter, r: dict) -> list[list[dict]]
     window = timedelta(hours=r["group_window_hours"])
     for it in items:
         it["_order"] = words(it["title"])
-        it["_rare"] = {w for w in content_words(it["title"], stop)
-                       if df_titles[w] <= r["rare_title_max"]}
+        it["_content"] = content_words(it["title"], stop)
+        it["_rare"] = {w for w in it["_content"] if df_titles[w] <= r["rare_title_max"]}
+        it["_rare_pairs"] = {p for p in pairs(it["_order"], stop)
+                             if df_pairs[p] <= r["pair_title_max"]}
     stories: list[list[dict]] = []
     for it in items:
         best, best_score = None, 0
@@ -183,6 +195,9 @@ def group(items: list[dict], *, df_titles: Counter, r: dict) -> list[list[dict]]
             score = min(runs(lead["_order"], shared), runs(it["_order"], shared)) if shared else 0
             if len(it["models"]) == 1 and it["models"] & lead["models"]:
                 score += 1
+            if (score < r["min_shared"] and lead["_rare_pairs"] & it["_rare_pairs"]
+                    and len(lead["_content"] & it["_content"]) >= r["pair_min_words"]):
+                score = r["min_shared"]
             if score >= r["min_shared"] and score > best_score:
                 best, best_score = s, score
         if best is None:
@@ -688,7 +703,7 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
     news.log_refused(names, "story grouping")
     # An undated headline is placed by when we first saw it and grouped on
     # that - it says so on the page (rule 6), it is never treated as fresh.
-    stories = group(items, df_titles=df_titles, r=r)
+    stories = group(items, df_titles=df_titles, df_pairs=df_title_pairs, r=r)
     # EACH STORY'S SIGNATURE, BEFORE ANY POST IS READ (2026-12-08). A signature is
     # worked out from headlines alone, and a post is only ever compared with
     # signatures: `match_posts` reads a post's words and pairs through
@@ -936,6 +951,10 @@ def stories_view(conn, *, days: int | None = None, now: datetime | None = None,
         "max_days": r["max_days"],
         "since": since.isoformat(),
         "kinds": r["kind_labels"],
+        # Below this many stories with two or more sources, Most discussed is
+        # filled with one-source stories in a group of their own. Read by
+        # web/src/news/edition.js `oneSourceFill`, after the edition's merges.
+        "discussed_min": r["discussed_min"],
         "stories": out_stories,
         "split": split,
         "split_min_side": r["split_min_side"],

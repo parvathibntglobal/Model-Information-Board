@@ -5,7 +5,7 @@ import { modelPagePath } from '../catalog/format'
 import { Plate } from '../design/kit/Art'
 import { Eyebrow } from '../design/kit/Eyebrow'
 import pressArt from '../design/art/news-press.svg.html?raw'
-import { applyEdition, editionDate } from '../news/edition'
+import { applyEdition, editionDate, oneSourceFill } from '../news/edition'
 import {
   AnalysisCard, AnalysisItem, BlindspotsDesign, KindChips, LatestItem, LatestTop, StoryItem, StoryLead, WhoFigure, headlinePath,
 } from '../news/hubParts'
@@ -28,7 +28,9 @@ import '../styles/news-stories.css'
  *                   approved by a person
  *   most discussed  stories two or more sources carried, most widely covered
  *                   first: the story told from its sources' own briefs, then
- *                   the outlets, community posts and engineer reports
+ *                   the outlets, community posts and engineer reports. In a
+ *                   quiet window, one-source stories follow under their own
+ *                   heading (news/edition.js `oneSourceFill`)
  *   latest          every headline, newest first
  *   split opinions  models engineers reported on from both sides, one report
  *                   each way (the evidence feed's checked paraphrases)
@@ -119,6 +121,7 @@ export default function NewsHub() {
   const pickDays = (d) => setParams(d === 7 ? {} : { days: String(d) }, { replace: true })
   const edited = useMemo(() => applyEdition(data?.stories || [], edition), [data, edition])
   const discussed = useMemo(() => edited.stories.filter((s) => s.sources > 1), [edited])
+  const single = useMemo(() => oneSourceFill(edited.stories, data?.discussed_min), [edited, data])
   const debates = edition?.debates || []
   // A story of one headline IS that headline, so its approved paragraph stands
   // in for the source's brief in Latest too; a headline inside a larger story
@@ -252,6 +255,15 @@ export default function NewsHub() {
                       )}
                     </>
                   )}
+                {single.length > 0 && (
+                  <div className="mb-single">
+                    <h3 className="tpl-h3">Carried by one source</h3>
+                    <p className="mb-ncol-note">Stories about models engineers are reporting on, most reports first.</p>
+                    <ol className="tpl-nlist">
+                      {single.map((s) => <StoryItem key={s.key} story={s} kinds={data.kinds} />)}
+                    </ol>
+                  </div>
+                )}
               </section>
 
               <section className="tpl-ncol" aria-labelledby="nh-latest">
@@ -340,7 +352,7 @@ export default function NewsHub() {
             )}
 
             <p className="tpl-caption mb-news-foot">
-              Stories are grouped by code when headlines share rare words within two days; each story page lists the words it was
+              Stories are grouped by code when headlines share rare words, or a rare pair of words, within two days; each story page lists the words it was
               grouped on. A story&apos;s text is its sources&apos; own briefs, each credited. Engineer counts are this board&apos;s own;
               community posts come from the communities and searches our agents follow, shown only as their platforms allow.{' '}
               {edition && edition.order_live
