@@ -86,7 +86,8 @@ These are the rules a helpful refactor will otherwise quietly violate.
 
    **Its pictures, PROPOSED 2026-12-08 (anooj; for Parvathi's review with the
    PR adding them, not in force until it merges):** a post written in Claude
-   Code may carry two generated pictures (`blog_formats.yaml` `pictures`,
+   Code may carry one generated picture, its cover (two until 2026-12-31, anooj;
+   `blog_formats.yaml` `pictures`,
    FLUX 3 Image on OpenRouter's /images endpoint). The writer proposes each as
    a prompt; code refuses one whose words for what it shows carry a digit, a
    data or text word (chart, table, label, sign...), logo, brand, trademark,
@@ -105,6 +106,13 @@ These are the rules a helpful refactor will otherwise quietly violate.
    made after an unpriced call that day. The page labels each picture
    "AI-generated illustration", and a person sees it beside its post before
    approving. The picture decides nothing.
+
+   **Or a real photograph, IN FORCE since 2026-12-31 (#872: anooj, when the image
+   key ran out; approved by Parvathi the same day):** the cover may name
+   an Unsplash photo by id in place of a prompt, under the terms and code
+   Analysis reports use (`judge/news_report_photos.py`): hotlinked, credited to
+   its photographer and Unsplash wherever it shows, its use recorded. No model is
+   called and nothing is spent.
 
    **A fourth recorded caller, PROPOSED 2026-10-23 (#558, for Parvathi's
    review; not in force until that PR merges): the evidence feed,

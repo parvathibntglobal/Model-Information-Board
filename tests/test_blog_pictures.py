@@ -24,12 +24,18 @@ from __future__ import annotations
 
 import base64
 import io
+import json
+import shutil
+import subprocess
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 import generate_sample_blogs as g
 from judge import spend_ledger
+
+ROOT = Path(__file__).resolve().parents[1]
 
 SETTINGS = {
     "model": "black-forest-labs/flux-3-image",
@@ -217,11 +223,12 @@ def test_the_repo_anchor_terms_hold_only_things_a_picture_can_show():
     assert not set(removed) & set(s["anchor_terms"])
     for anchor in ("a river of glowing code", "a friendly assistant", "a web of agents"):
         e = _essay()
+        e["pictures"] = e["pictures"][: s["per_post"]]  # as many as the repo asks for
         for p in e["pictures"]:
             p["prompt"], p["anchor"] = f"{METAPHOR}, and {anchor} drifting above it", anchor
         out = g.picture_violations(e, 4, s)
         flagged = [x for x in out if "names nothing from anchor_terms" in x]
-        assert len(out) == 2 and flagged == out, (anchor, out)
+        assert len(out) == s["per_post"] and flagged == out, (anchor, out)
 
 
 def test_an_anchor_term_matches_its_plural_and_not_inside_a_word():
@@ -247,7 +254,9 @@ def test_a_settings_block_missing_a_key_raises(tmp_path, monkeypatch):
 
 def test_the_repo_settings_block_loads():
     s = g.picture_settings()
-    assert s is not None and s["endpoint"] == "images" and s["per_post"] == 2
+    # One generated picture, the cover, since 2026-12-31 (anooj). A change is a
+    # decision, so it is made here too.
+    assert s is not None and s["endpoint"] == "images" and s["per_post"] == 1
     assert "terminal" in s["anchor_terms"] and not g.SCENE_REFUSED.search(
         "a terminal on a laptop screen"
     )
@@ -450,6 +459,84 @@ def test_a_200_that_is_not_json_is_still_a_spend_row(drawing):
 def test_pictures_in_a_format_without_figures_are_refused_not_dropped():
     v = g.check(_essay(), "", {})
     assert any("this format takes no pictures" in x for x in v)
+
+
+PHOTO = {
+    "section": 0,
+    "cover": True,
+    "photo": "aB3dE6fG9h_",
+    "alt": "A server rack.",
+    "caption": "Why.",
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({}, None),
+        ({"photo": "https://x/y"}, "not an Unsplash photo id"),
+        ({"photo": ""}, "not an Unsplash photo id"),
+        ({"prompt": PROMPT}, "takes no prompt"),
+        ({"alt": ""}, "alt: empty"),
+        ({"caption": " "}, "caption: empty"),
+    ],
+)
+def test_the_cover_may_be_a_real_photo_named_by_its_id(change, said):
+    v = g.picture_violations(_essay(pictures=[{**PHOTO, **change}]), 4, dict(SETTINGS, per_post=1))
+    assert v == [] if said is None else any(said in x for x in v), v
+
+
+def test_only_the_cover_may_be_a_photo():
+    e = _essay()
+    e["pictures"][1] = {**PHOTO, "section": 2, "cover": False}
+    assert any("only the cover" in x for x in g.picture_violations(e, 4, SETTINGS))
+
+
+def test_a_photo_cover_is_credited_and_calls_no_model(drawing, monkeypatch):
+    from judge import news_report_photos as photos
+
+    pack, post, sent = drawing
+    credit = {"photographer": "P", "photographer_url": "https://unsplash.com/@p",
+              "photo_url": "https://unsplash.com/photos/1", "provider_url": "https://unsplash.com/"}
+    got = {"kind": "photo", "provider": "Unsplash", "id": PHOTO["photo"], "alt": "theirs",
+           "url": "https://images.unsplash.com/photo-1", "credit": credit}
+    monkeypatch.setattr(photos, "resolve", lambda pid, settings: got)
+    (out,) = g.draw_pictures({"key": "k"}, _essay(pictures=[PHOTO]), "k", pack, None, post_fn=post)
+    assert out["kind"] == "photo" and out["src"] == got["url"] and out["cover"]
+    assert out["credit"]["photographer"] == "P" and out["alt"] == PHOTO["alt"]
+    assert sent == [] and spend_ledger.read_all() == []
+
+    def refuse(pid, settings):
+        raise photos.PhotoError("gone")
+
+    monkeypatch.setattr(photos, "resolve", refuse)
+    with pytest.raises(g.BuildError, match="gone"):
+        g.draw_pictures({"key": "k"}, _essay(pictures=[PHOTO]), "k", pack, None, post_fn=post)
+
+
+def test_the_page_credits_a_photo_and_never_calls_it_ai_generated():
+    node = shutil.which("node")
+    assert node, "node is required to render web/src/board/views.js"
+    run = subprocess.run([node, str(ROOT / "tests" / "js" / "blog_photo.mjs")],
+                         capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
+    assert run.returncode == 0, run.stderr
+    page = json.loads(run.stdout)
+    assert "images.unsplash.com/photo-1" in page["good"]
+    assert "Photo by <a href=" in page["good"] and "A &quot;Quoted&quot; Name" in page["good"]
+    assert "AI-generated illustration" not in page["good"]
+    assert page["card"]["credit"] == 'Photo by A "Quoted" Name on Unsplash'
+    for broken in ("otherHost", "noCredit", "badLink", "unmarked"):
+        assert "<img" not in page[broken], broken
+
+
+def test_no_page_shows_a_cover_without_the_shared_check():
+    """The home shelf read `p.cover.src` itself, so a photo showed with no credit."""
+    src = ROOT / "web" / "src"
+    files = [f for f in src.rglob("*.js*") if f.name != "cover.js"]
+    assert len(files) > 100
+    direct = [f.relative_to(src).as_posix() for f in files
+              if "cover.src" in (t := f.read_text(encoding="utf-8")) or "cover?.src" in t]
+    assert direct == []
 
 
 def test_the_picture_brief_names_the_anchor_and_takes_its_numbers_from_the_settings():

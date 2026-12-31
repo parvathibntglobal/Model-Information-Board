@@ -2069,6 +2069,20 @@ def figure_illustrations(essay: dict) -> list[dict]:
 PICTURE_KEYS = ("model", "endpoint", "resolution", "aspect_ratio", "per_post", "prompt_max_chars",
                 "max_bytes", "daily_budget_usd", "style", "anchor_terms")
 PICTURE_RUN = "blog-picture:"
+#: The form judge/news_reports.check accepts for a report's photo.
+PHOTO_ID = re.compile(r"[A-Za-z0-9_-]{6,32}")
+
+
+def resolve_photo(photo_id: str) -> dict:
+    """One Unsplash photo's address and credit, its use recorded there, under
+    the settings and terms Analysis reports use (contract/news_reports.yaml
+    `photos`, judge/news_report_photos.py). Free: no model is called."""
+    from judge import news_report_photos, news_reports
+
+    try:
+        return news_report_photos.resolve(photo_id, news_reports.rules()["photos"])
+    except news_report_photos.PhotoError as e:
+        raise BuildError(f"the photo {photo_id} could not be used: {e}") from e
 
 
 def picture_settings() -> dict | None:
@@ -2117,6 +2131,21 @@ def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> l
             inner_secs.append(sec)
             if sec in figure_secs:
                 v.append(f"pictures[{i}].section: section {sec} already has a figure - one picture per section")
+        for k in ("alt", "caption"):
+            if not str(p.get(k) or "").strip():
+                v.append(f"pictures[{i}].{k}: empty")
+        if len(str(p.get("alt") or "")) > 125:
+            v.append(f"pictures[{i}].alt: at most 125 characters")
+        # A REAL PHOTOGRAPH, NAMED BY ITS UNSPLASH ID (2026-12-31, anooj), instead
+        # of a prompt: nothing is generated, so nothing below applies to it.
+        if "photo" in p:
+            if not PHOTO_ID.fullmatch(str(p["photo"] or "")):
+                v.append(f"pictures[{i}].photo: {p['photo']!r} is not an Unsplash photo id")
+            if p.get("prompt") or p.get("anchor"):
+                v.append(f"pictures[{i}]: a photo takes no prompt and no anchor - name one or the other")
+            if not p.get("cover"):
+                v.append(f"pictures[{i}].photo: only the cover may be a photo")
+            continue
         prompt = " ".join(str(p.get("prompt") or "").split())
         n = len(prompt.split())
         if n < 15:
@@ -2142,11 +2171,6 @@ def picture_violations(essay: dict, n_sections: int, settings: dict | None) -> l
                            anchor, re.I):
             v.append(f"pictures[{i}].anchor: names nothing from anchor_terms ({anchor!r}) - a metaphor? "
                      "show the subject itself where it has a visible form")
-        for k in ("alt", "caption"):
-            if not str(p.get(k) or "").strip():
-                v.append(f"pictures[{i}].{k}: empty")
-        if len(str(p.get("alt") or "")) > 125:
-            v.append(f"pictures[{i}].alt: at most 125 characters")
     if len(set(inner_secs)) != len(inner_secs):
         v.append("pictures: at most one picture per section besides the cover")
     return v
@@ -2231,6 +2255,12 @@ def draw_pictures(post: dict, essay: dict, key: str, pack_dir: Path, ledger_dsn:
     post_fn = post_fn or httpx.post
     out = []
     for i, p in enumerate(pics):
+        if "photo" in p:
+            ph = resolve_photo(p["photo"])
+            out.append({"section": p["section"], "src": ph["url"], "alt": p["alt"].strip(),
+                        "caption": p["caption"].strip(), "model": None, "cover": bool(p.get("cover")),
+                        "kind": "photo", "credit": {**ph["credit"], "provider": ph["provider"], "id": ph["id"]}})
+            continue
         sent = f"{' '.join(str(p['prompt']).split())} {' '.join(s['style'].split())}"
         kept = pack_dir / f"pic-{hashlib.sha256((s['model'] + '|' + sent).encode()).hexdigest()[:16]}.png"
         if kept.is_file():
@@ -3821,7 +3851,8 @@ def export_post(post, essay, docs, facts, rec, mins, rel_posts) -> Path:
     first = next((c for c in post.get("_illustrations") or [] if c.get("cover")), None)
     cover = ({"cover": {"src": first["src"], "alt": first["alt"], "caption": first["caption"],
                         "generated_by": first["model"], "cut": first.get("cut"),
-                        "kind": first.get("kind", "illustration")}} if first else {})
+                        "kind": first.get("kind", "illustration"),
+                        **({"credit": first["credit"]} if first.get("credit") else {})}} if first else {})
     body: list[list] = []
     for n, s in enumerate(essay["sections"], 1):
         body.append(["h2", {"text": s["heading"], "num": f"{n:02d}", "id": slug(s["heading"])}])
@@ -4906,6 +4937,9 @@ def picture_brief(settings: dict) -> str:
         "  refuses the post. One naming nothing from `anchor_terms` in blog_formats.yaml is recorded as",
         '  a style line ("a metaphor?"); answer it by changing the scene, not the anchor.',
         "- `alt`: at most 125 characters. `caption`: required.",
+        "- OR A REAL PHOTOGRAPH, cover only: `\"photo\": \"<Unsplash photo id>\"` in place of `prompt` and",
+        "  `anchor`, found with `scripts/news_reports.py photos \"<query>\"` and looked at. It must show the",
+        "  post's own subject. Code credits the photographer; nothing is generated or spent.",
         "",
         "The style appended to every prompt:",
         "",

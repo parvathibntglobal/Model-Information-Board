@@ -11,6 +11,7 @@ import { goAttrs } from './links.js'
 import { nameIndex, nameKey, namePattern, shortName } from './modelnames.js'
 import { sourceName } from '../sourceName.js'
 import { isGuide, isMigrationGuide, isOfficialGuide } from '../blogs/guideKinds.js'
+import { creditLine, photoCredit, pictureSrc } from '../blogs/cover.js'
 import { currentTheme } from '../theme.js'
 import { fmtDayUtc } from '../dates.js'
 import { kpLinkHtml, kpNoteHtml, kpTagHtml } from '../kitePulseNote.js'
@@ -1167,16 +1168,7 @@ function byline(p){
 const LIVE = [
   ['live:directory', 'Directory', 'Every post, by the model it covers, its topic, its title or its date.', 'Reference'],
 ];
-// A POST'S PICTURE, OR NOTHING. An AI picture is an inline JPEG/PNG/WebP; a
-// FIGURE DRAWN FOR THE POST (2026-10-16) is an inline SVG, shown through <img>
-// so it can run no script. Any other src draws nothing - never a placeholder.
-function pictureSrc(v){
-  const src = String((v && v.src) || '');
-  const ok = v && v.kind === 'figure'
-    ? /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(src)
-    : /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src);
-  return ok ? src : '';
-}
+// A POST'S PICTURE, OR NOTHING: `pictureSrc` is blogs/cover.js's.
 function coverOf(p){
   if(p.cover && pictureSrc(p.cover)) return p.cover;
   const b = (p.body || []).find(x => x[0] === 'image' && pictureSrc(x[1]));
@@ -1216,7 +1208,7 @@ function vBlogs(){
       <h2 class="bl-title"><a ${goAttrs(`post:${p.slug}`)}>${esc(p.title)}</a></h2>
       <div class="bl-by"><span class="bl-kind">${esc(p.kicker || p.tag)}</span><span>${esc((p.meta || [])[0] || '')}</span>${
         p.read ? `<span>${esc(p.read)} min read</span>` : ''}${draft}</div>${kpTagHtml(p)}
-      ${c ? `<a class="bl-fig${c.kind === 'figure' ? ' drawn' : ''}" ${goAttrs(`post:${p.slug}`)}><img src="${pictureSrc(c)}" alt="${esc(c.alt || '')}" loading="lazy" decoding="async"></a>` : ''}
+      ${c ? `<a class="bl-fig${c.kind === 'figure' ? ' drawn' : ''}" ${goAttrs(`post:${p.slug}`)}><img src="${esc(pictureSrc(c))}" alt="${esc(c.alt || '')}" loading="lazy" decoding="async">${creditLine(c) ? `<small>${esc(creditLine(c))}</small>` : ''}</a>` : ''}
       <p class="bl-ex">${esc(p.dek || '')}</p>
       <a class="bl-more" ${goAttrs(`post:${p.slug}`)}>Continue reading &rarr;</a>
     </article>`;
@@ -1465,12 +1457,14 @@ function essayBlock([t,v]){
       <div class="out">${essayText(b.outcome)}</div>${routeBadge(b.route)}</div>`).join('')}</div></div>`;
   // A TABLE, CHART OR DIAGRAM (generator, 2026-10-13), one per section at most.
   if(t==='visual') return visualBlock(v);
-  // A GENERATED PICTURE (generator, 2026-10-13): always labelled as AI-made,
-  // and only ever an inline JPEG/PNG/WebP - any other src is not drawn.
+  // A PICTURE: generated ones are always labelled as AI-made, drawn figures as
+  // drawn, and a real photograph (2026-12-31) credits its photographer.
   if(t==='image'){
     const src = pictureSrc(v);
     if(!src) return '';
-    const fig = v.kind === 'figure';
+    const fig = v.kind === 'figure', by = photoCredit(v);
+    if(by) return `<figure class="es-fig es-fig-image${v.cover ? ' es-cover' : ''}"><img src="${esc(src)}" alt="${esc(v.alt || '')}" loading="lazy" decoding="async">
+      <figcaption>${v.caption ? `${essayText(v.caption)} ` : ''}<span class="es-ai">Photo by <a href="${esc(by.by)}" target="_blank" rel="noopener noreferrer">${esc(by.name)}</a> on <a href="${esc(by.provider)}" target="_blank" rel="noopener noreferrer">Unsplash</a></span></figcaption></figure>`;
     return `<figure class="es-fig es-fig-image${fig ? ' es-drawn' : ''}${v.cover ? ' es-cover' : ''}"><img src="${src}" alt="${esc(v.alt || '')}" loading="lazy" decoding="async">
       <figcaption>${v.caption ? `${essayText(v.caption)} ` : ''}<span class="es-ai">${fig ? 'Figure drawn by Claude Code for this post' : 'AI-generated illustration'}</span></figcaption></figure>`;
   }

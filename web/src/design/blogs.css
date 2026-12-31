@@ -20,6 +20,7 @@
 .mb-blogs .mb-post__art img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
 .mb-blogs .mb-post__art.is-drawn { padding: 10px; background: var(--bg-sheet); }
 .mb-blogs .mb-post__art.is-drawn img { object-fit: contain; }
+.mb-blogs .mb-post__credit { display: block; padding: 4px 8px; font-size: 12px; color: var(--text-secondary); }
 
 /* No picture: the body takes the whole row, never a stand-in drawing. */
 .mb-blogs .tpl-guide.mb-post--bare { grid-template-columns: minmax(0, 1fr); }

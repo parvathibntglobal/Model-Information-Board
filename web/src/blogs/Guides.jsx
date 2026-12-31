@@ -76,6 +76,7 @@ function Card({ p }) {
         {c && (
           <div className={`tpl-guide__art mb-post__art${c.drawn ? ' is-drawn' : ''}`}>
             <img src={c.src} alt={c.alt} loading="lazy" decoding="async" />
+            {c.credit && <small className="mb-post__credit">{c.credit}</small>}
           </div>
         )}
         {draw && <div className="tpl-guide__art"><MoveArt a={a} b={b} /></div>}
